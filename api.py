@@ -1,0 +1,82 @@
+"""Read-only WSGI catalog API. The publisher replaces the index atomically."""
+import json
+import os
+import re
+from pathlib import Path
+from urllib.parse import parse_qs
+
+INDEX = Path(os.environ.get('APP_INDEX', '/srv/fw89/v1/apps.json'))
+
+
+def numbers(version):
+    parts = [int(x) for x in version.split('.')]
+    return parts + [0] * (3 - len(parts))
+
+
+def runs_on(app, sdk):
+    low, high = app.get('sdk_min'), app.get('sdk_max')
+    return (not low or numbers(low) <= sdk) and (not high or sdk <= numbers(high))
+
+
+def available(apps, platform, sdk):
+    """The newest version of each package that runs on the platform and SDK. Without a platform,
+    builds of one package for different platforms are separate entries."""
+    best = {}
+    for app in apps:
+        if platform and app['platforms'] and platform not in app['platforms']:
+            continue
+        if sdk and not runs_on(app, sdk):
+            continue
+        key = app['name'], () if platform else tuple(sorted(app['platforms']))
+        rank = numbers(app['version']), numbers(app.get('sdk_min') or '0')
+        if key not in best or rank > best[key][0]:
+            best[key] = rank, app
+    chosen = {id(app) for _, app in best.values()}
+    return [app for app in apps if id(app) in chosen]
+
+
+def search(query, index):
+    params = parse_qs(query, keep_blank_values=True, max_num_fields=8, errors='strict')
+    if params.keys() - {'q', 'platform', 'sdk', 'page', 'limit'} or any(len(v) != 1 for v in params.values()):
+        raise ValueError('Use q, platform, sdk, page and limit at most once each')
+    args = {k: v[0] for k, v in params.items()}
+    page, limit = args.get('page', '1'), args.get('limit', '10')
+    if not (page.isascii() and page.isdecimal() and 1 <= int(page) <= 1000000
+            and limit.isascii() and limit.isdecimal() and 1 <= int(limit) <= 50):
+        raise ValueError('Expected page 1-1000000 and limit 1-50')
+    page, limit = int(page), int(limit)
+    platform = args.get('platform')
+    if platform is not None and platform not in index['platforms']:
+        raise ValueError('Unknown platform')
+    sdk = args.get('sdk')
+    if sdk is not None and not re.fullmatch(r'[0-9]{1,5}\.[0-9]{1,5}', sdk):
+        raise ValueError('Expected sdk as MAJOR.MINOR')
+    term = args.get('q', '').strip().casefold()
+    matches = []
+    for app in available(index['apps'], platform, sdk and numbers(sdk)):
+        if term and not any(term in app[k].casefold() for k in ('name', 'title', 'description')):
+            continue
+        matches.append(app)
+    start = (page - 1) * limit
+    return dict(schema=1, page=page, limit=limit, total=len(matches),
+                apps=matches[start:start + limit])
+
+
+def application(environ, start_response):
+    status = '200 OK'
+    headers = [('Content-Type', 'application/json'), ('Cache-Control', 'no-store')]
+    method = environ['REQUEST_METHOD']
+    if method not in ('GET', 'HEAD'):
+        headers.append(('Allow', 'GET, HEAD'))
+        status, result = '405 Method Not Allowed', {'error': 'Use GET or HEAD'}
+    else:
+        try:
+            index = json.loads(INDEX.read_bytes())
+            result = search(environ.get('QUERY_STRING', ''), index)
+        except (OSError, json.JSONDecodeError, KeyError):
+            status, result = '503 Service Unavailable', {'error': 'Catalog unavailable'}
+        except ValueError as exc:
+            status, result = '400 Bad Request', {'error': str(exc)}
+    body = json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()
+    start_response(status, headers + [('Content-Length', str(len(body)))])
+    return [] if method == 'HEAD' else [body]

@@ -1,0 +1,129 @@
+"""Catalog metadata for a standalone FW89 package."""
+import hashlib
+import io
+import json
+import re
+import struct
+from pathlib import Path
+from zipfile import ZipFile
+
+from vendor import elf32
+
+
+def module_info(z, members):
+    """Use the first UI module's entry symbol, as in FW89 sdk/src/store.c."""
+    for member in members:
+        if not member.endswith('.elf'):
+            continue
+        data = z.read(member)
+        if not data.startswith(b'\x7fELF'):
+            continue
+        elf = elf32.Elf(data)
+        section = elf.section('.fw89.manifest')
+        if not section:
+            continue
+        records = elf32.records(section.data)
+        info = dict(records)
+        if info.get('kind') != 'ui':
+            continue
+        # ARM fw89_app_def v1 starts with three pointers followed by uint16_t icon.
+        symbol = elf.globals().get(info.get('entry'))
+        if symbol and symbol.size >= 14 and 'fw89_app_def:1' in info.get('abi', '').split(','):
+            body = elf.sections[symbol.shndx].data
+            icon, = struct.unpack_from('<H', body, symbol.value + 12)
+            if (icon & 0x3ff) < 100:
+                info.setdefault('icon', icon & 0x3ff)
+        return info
+    return {}
+
+
+def sdk_version(text):
+    if not isinstance(text, str) or not re.fullmatch(r'[0-9]{1,5}\.[0-9]{1,5}', text):
+        raise ValueError(f'expected an SDK version such as 0.90, got {text!r}')
+    return tuple(int(x) for x in text.split('.'))
+
+
+def sdk_minimum(z, records):
+    """The oldest SDK that runs every module: what a module requires of the core, otherwise the
+    SDK it was built with. None if no module says."""
+    versions = [v for k, v in records if k == 'sdk-min']
+    if versions:
+        return max(versions, key=sdk_version)
+    for key, member in records:
+        if key == 'pkg':
+            with ZipFile(io.BytesIO(z.read(member))) as inner:
+                versions.append(sdk_minimum(inner, manifest(inner)))
+        if key != 'elf':
+            continue
+        data = z.read(member)
+        section = data.startswith(b'\x7fELF') and elf32.Elf(data).section('.fw89.manifest')
+        if not section:
+            continue
+        fields = elf32.records(section.data)
+        needs = [v[len('core>='):] for k, v in fields
+                 if k == 'requires' and v.startswith('core>=')]
+        versions += needs or [v for k, v in fields if k == 'sdk']
+    return max(filter(None, versions), key=sdk_version, default=None)
+
+
+def sdk_maximum(z, records):
+    """The newest SDK the package declares, or the oldest of its packages' ones."""
+    versions = [v for k, v in records if k == 'sdk-max']
+    for member in [v for k, v in records if k == 'pkg' and not versions]:
+        with ZipFile(io.BytesIO(z.read(member))) as inner:
+            versions.append(sdk_maximum(inner, manifest(inner)))
+    return min(filter(None, versions), key=sdk_version, default=None)
+
+
+def manifest(z):
+    return [line.split('=', 1) for line in z.read('manifest').decode('utf-8-sig').splitlines()]
+
+
+def embedded(path):
+    with ZipFile(path) as z:
+        records = manifest(z)
+        info = module_info(z, [v for k, v in records if k == 'elf'])
+        for field in ('icon', 'description', 'platforms', 'platform'):
+            values = [v for k, v in records if k == field]
+            if values:
+                info[field] = ('\n' if field == 'description' else ',').join(values)
+        platforms = info.get('platforms', info.get('platform'))
+        return dict(icon=int(info.get('icon', 62)), description=info.get('description', ''),
+                    platforms=[p.strip() for p in platforms.split(',')] if platforms else [],
+                    sdk_min=sdk_minimum(z, records), sdk_max=sdk_maximum(z, records))
+
+
+def screenshot(path, work):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'{path}: expected regular screenshot')
+    data = path.read_bytes()
+    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+        raise ValueError(f'{path}: expected PNG')
+    name = hashlib.sha256(data).hexdigest() + '.png'
+    (work / name).write_bytes(data)
+    return '/files/' + name
+
+
+def enrich(app, source, work, builds):
+    info = embedded(work / Path(app['url']).name)
+    sidecar = source.with_suffix('.json')
+    if sidecar.exists():
+        override = json.loads(sidecar.read_text(encoding='utf-8'))
+        if not isinstance(override, dict) or override.keys() - info.keys():
+            raise ValueError(f'{sidecar}: expected description, icon, platforms, '
+                             'sdk_min or sdk_max')
+        info.update(override)
+    platforms = info['platforms']
+    if not isinstance(platforms, list) or any(not isinstance(p, str) or p not in builds for p in platforms):
+        raise ValueError(f'{source}: unsupported platforms {platforms!r}')
+    if type(info['icon']) is not int or not 0 <= info['icon'] < 100:
+        raise ValueError(f'{source}: expected a numeric FW89 icon')
+    limits = [sdk_version(info[k]) for k in ('sdk_min', 'sdk_max') if info[k] is not None]
+    if limits != sorted(limits):
+        raise ValueError(f'{source}: sdk_min is newer than sdk_max')
+    if not isinstance(info['description'], str):
+        raise ValueError(f'{source}: expected a description string')
+    folder = source.with_suffix('.screenshots')
+    if folder.is_symlink():
+        raise ValueError(f'{folder}: expected regular directory')
+    app.update(info, screenshots=[screenshot(p, work) for p in sorted(folder.glob('*.png'))])
