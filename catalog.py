@@ -83,12 +83,14 @@ def embedded(path, builds):
     with ZipFile(path) as z:
         records = manifest(z)
         info = module_info(z, [v for k, v in records if k == 'elf'])
-        for field in ('icon', 'description', 'platforms', 'platform'):
+        for field in ('icon', 'description', 'platforms', 'platform', 'screens'):
             values = [v for k, v in records if k == field]
             if values:
                 info[field] = ('\n' if field == 'description' else ',').join(values)
         platforms = info.get('platforms', info.get('platform'))
-        result = dict(icon=int(info.get('icon', 62)), description=info.get('description', ''),
+        screens = info.get('screens')
+        result = dict(screens=[s.strip() for s in screens.split(',')] if screens else [],
+                      icon=int(info.get('icon', 62)), description=info.get('description', ''),
                       platforms=[p.strip() for p in platforms.split(',')] if platforms else [],
                       sdk_min=sdk_minimum(z, records), sdk_max=sdk_maximum(z, records))
         if 'catalog.json' in z.namelist():
@@ -114,7 +116,7 @@ def apply_metadata(info, data, source):
     except (ValueError, RecursionError) as exc:
         raise ValueError(f'{source}: invalid catalog JSON: {exc}') from exc
     if not isinstance(override, dict) or override.keys() - info.keys():
-        raise ValueError(f'{source}: expected description, icon, platforms, sdk_min or sdk_max')
+        raise ValueError(f'{source}: expected description, icon, platforms, screens, sdk_min or sdk_max')
     info.update(override)
 
 
@@ -122,6 +124,10 @@ def validate(info, source, builds):
     platforms = info['platforms']
     if not isinstance(platforms, list) or any(not isinstance(p, str) or p not in builds for p in platforms):
         raise ValueError(f'{source}: unsupported platforms {platforms!r}')
+    screens = info['screens']
+    if not isinstance(screens, list) or any(
+            s not in ('128x160', '130x130', '132x176', '240x320') for s in screens):
+        raise ValueError(f'{source}: unsupported screens {screens!r}')
     if type(info['icon']) is not int or not 0 <= info['icon'] < 100:
         raise ValueError(f'{source}: expected a numeric FW89 icon')
     limits = [sdk_version(info[k]) for k in ('sdk_min', 'sdk_max') if info[k] is not None]

@@ -294,6 +294,19 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.versions('sdk=0.90'), [('both', '1')])
         self.assertEqual(self.versions('sdk=0.92'), [])
 
+    def test_versions_differ_by_screen(self):
+        apps = self.uploads / 'apps'
+        app(apps / 'old.pkg89', '1', 'sdk=0.71')
+        app(apps / 'new.pkg89', '2', 'sdk=0.71', extra='platforms=sgold\nscreens=132x176,128x160\n')
+        publish(self.root)
+        for screen, version in [('130x130', '1'), ('132x176', '2'), ('128x160', '2')]:
+            self.assertEqual(self.versions('platform=sgold&screen=' + screen), [('chat', version)])
+        self.assertEqual(self.versions('platform=sgold2-132x176&screen=132x176'), [('chat', '1')])
+        self.request('screen=bad', '400 Bad Request')
+        (apps / 'new.json').write_text('{"screens":["bad"]}')
+        with self.assertRaisesRegex(ValueError, 'unsupported screens'):
+            publish(self.root)
+
     def test_versions_differ_by_platform(self):
         apps = self.uploads / 'apps'
         app(apps / 'chat-2.pkg89', '2.0', 'sdk=0.71', extra='platforms=sgold2-240x320\n')

@@ -29,7 +29,7 @@ def stage(source, work):
 def write_feed(path, key, entries):
     data = {'schema': 1, key: entries}
     if key == 'apps':
-        data['platforms'] = list(BUILDS)
+        data['platforms'] = list(APP_PLATFORMS)
     path.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n',
                     encoding='utf-8')
     path.chmod(0o644)
@@ -40,6 +40,7 @@ BUILDS = {
     'sgold2-240x320': ('e71', 'el71'),
     'sgold2-132x176': ('s75', 's68'),
 }
+APP_PLATFORMS = (*BUILDS, 'sgold')
 CHANNELS = ('stable', 'testing')
 FOLDERS = (*CHANNELS, 'one-offs', 'apps')
 
@@ -72,7 +73,7 @@ def scan(folder, work):
         try:
             packages[path] = stage(path, work)
             if folder.name == 'apps' and path.suffix == '.pkg89':
-                enrich(packages[path], path, work, BUILDS)
+                enrich(packages[path], path, work, APP_PLATFORMS)
         except Exception as exc:
             raise ValueError(f'{path}: {exc}') from exc
 

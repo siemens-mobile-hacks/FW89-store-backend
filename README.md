@@ -251,7 +251,12 @@ result then has the newest version of each app that runs on it, and leaves out
 apps with none. Without `sdk` it has the newest version of each app. `q` is a case-insensitive substring of the
 package name, display title or description. `platform` selects compatible
 packages, including unrestricted ones. Omit it to browse all platforms.
-Builds of one app for different platforms are then separate entries.
+The app catalog also accepts `platform=sgold`. Use `screen=130x130` to select
+compatible releases before version selection and pagination. The supported
+screen sizes are 128x160, 130x130, 132x176 and 240x320. A package can specify
+`--screens 130x130,132x176`, or a `screens` array in its listing. With no
+screen restriction the app is available on every panel for its platform.
+Without a platform, builds for different platforms appear as separate entries.
 Filtering happens before pagination. `q` searches only the versions on offer. `page` starts at 1 and defaults to 1.
 `limit` defaults to 10 and accepts 1–50. Invalid parameters return HTTP 400.
 `/v1/apps.json` accepts the same parameters.
@@ -266,6 +271,7 @@ empty.
 | `icon` | Numeric FW89 icon ID for native rendering |
 | `description` | UTF-8 text, empty if unavailable |
 | `platforms` | Supported platform IDs, empty for unrestricted packages |
+| `screens` | Supported panel sizes in pixels, empty for all sizes |
 | `sdk_min`, `sdk_max` | Oldest and newest SDK version it runs on, null if unlimited |
 | `screenshots` | Ordered array of root-relative PNG URLs, empty if absent |
 | `collection` | Whether the package bundles other packages |
@@ -275,8 +281,8 @@ empty.
 
 Keep an app's older packages in `uploads/apps/` under distinct names, for example
 `chat-1.0.pkg89` and `chat-1.1.pkg89`. Packages with the same `name` in their manifest
-are versions of one app. A phone gets the highest `version` whose SDK limits include its
-own SDK. If two uploads have the same version, the one with the higher minimum wins, so
+are versions of one app. A phone gets the highest `version` compatible with its
+platform, screen size and SDK. If two uploads have the same version, the one with the higher minimum wins, so
 one version can have builds for old and new SDKs.
 
 The oldest SDK comes from the package itself, from each module's
@@ -292,7 +298,7 @@ clears an inferred bound. SDK versions compare numerically, so 0.100 is newer th
 
 ### Adding app metadata
 
-Use `--description`, `--icon` (0–99) and `--platforms` (comma-separated IDs)
+Use `--description`, `--icon` (0–99), `--platforms` and `--screens` (comma-separated lists)
 with `fw89pkg.py pkg` or `collect`. Upload only the resulting package.
 The publisher uses the package manifest first, then the first UI module's
 metadata. The fallback icon is FW89_ICON_SQUARES_FOUR (62).
@@ -314,7 +320,7 @@ override those defaults. The SDK writes the fields into the manifest.
 Older packages containing a root `catalog.json` keep their original precedence
 over the manifest. A same-stem JSON file beside the package overrides individual
 fields on the server. Both JSON inputs accept `description`, numeric `icon`,
-a `platforms` array, and `sdk_min` and `sdk_max` strings or null.
+`platforms` and `screens` arrays, and `sdk_min` and `sdk_max` strings or null.
 
 Screenshots stay outside the archive. Add numbered PNGs in a matching
 directory. The publisher sorts them by filename.

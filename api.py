@@ -18,12 +18,14 @@ def runs_on(app, sdk):
     return (not low or numbers(low) <= sdk) and (not high or sdk <= numbers(high))
 
 
-def available(apps, platform, sdk):
+def available(apps, platform, sdk, screen=None):
     """The newest version of each package that runs on the platform and SDK. Without a platform,
     builds of one package for different platforms are separate entries."""
     best = {}
     for app in apps:
         if platform and app['platforms'] and platform not in app['platforms']:
+            continue
+        if screen and app.get('screens') and screen not in app['screens']:
             continue
         if sdk and not runs_on(app, sdk):
             continue
@@ -37,8 +39,8 @@ def available(apps, platform, sdk):
 
 def search(query, index):
     params = parse_qs(query, keep_blank_values=True, max_num_fields=8, errors='strict')
-    if params.keys() - {'q', 'platform', 'sdk', 'page', 'limit'} or any(len(v) != 1 for v in params.values()):
-        raise ValueError('Use q, platform, sdk, page and limit at most once each')
+    if params.keys() - {'q', 'platform', 'screen', 'sdk', 'page', 'limit'} or any(len(v) != 1 for v in params.values()):
+        raise ValueError('Use q, platform, screen, sdk, page and limit at most once each')
     args = {k: v[0] for k, v in params.items()}
     page, limit = args.get('page', '1'), args.get('limit', '10')
     if not (page.isascii() and page.isdecimal() and 1 <= int(page) <= 1000000
@@ -48,12 +50,15 @@ def search(query, index):
     platform = args.get('platform')
     if platform is not None and platform not in index['platforms']:
         raise ValueError('Unknown platform')
+    screen = args.get('screen')
+    if screen is not None and screen not in ('128x160', '130x130', '132x176', '240x320'):
+        raise ValueError('Unknown screen size')
     sdk = args.get('sdk')
     if sdk is not None and not re.fullmatch(r'[0-9]{1,5}\.[0-9]{1,5}', sdk):
         raise ValueError('Expected sdk as MAJOR.MINOR')
     term = args.get('q', '').strip().casefold()
     matches = []
-    for app in available(index['apps'], platform, sdk and numbers(sdk)):
+    for app in available(index['apps'], platform, sdk and numbers(sdk), screen):
         if term and not any(term in app[k].casefold() for k in ('name', 'title', 'description')):
             continue
         matches.append(app)
