@@ -56,6 +56,7 @@ class LogsTest(unittest.TestCase):
                 (good, {'CONTENT_LENGTH': str(logs.MAX_BYTES + 1)}, 413),
                 (good, {'CONTENT_LENGTH': str(len(good) + 1)}, 400),
                 (b'', {}, 400), (b'no zip', {}, 400), (archive(), {}, 400),
+                (archive('logs/'), {}, 400),
                 (archive('logs/a', 'other'), {}, 400), (archive('logs/../a'), {}, 400)):
             with self.subTest(status=status, change=change):
                 self.assertEqual(self.post(data, **change), status)

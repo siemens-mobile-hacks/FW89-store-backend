@@ -28,7 +28,7 @@ def check(data):
             names = z.namelist()
     except (zipfile.BadZipFile, ValueError, NotImplementedError, UnicodeDecodeError) as exc:
         raise Refused('400 Bad Request', 'Expected a ZIP') from exc
-    if not 0 < len(names) <= MAX_ENTRIES or any(
+    if len(names) > MAX_ENTRIES or not any(not n.endswith("/") for n in names) or any(
             not n.startswith('logs/') or '\\' in n or '..' in n.split('/') for n in names):
         raise Refused('400 Bad Request', 'Expected files under logs/')
 

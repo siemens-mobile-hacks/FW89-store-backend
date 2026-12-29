@@ -170,6 +170,46 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(results, [status])
         return json.loads(body)
 
+    def test_multiline_manifest_listing(self):
+        app(self.uploads / 'apps/chat.pkg89', '1', 'sdk=0.90',
+            extra='sdk-min=\ndescription=One\ndescription=\ndescription=name=Two\ndescription=\n')
+        publish(self.root)
+        entry, = self.request('sdk=0.80&q=two')['apps']
+        self.assertEqual(entry['name'], 'chat')
+        self.assertEqual(entry['description'], 'One\n\nname=Two\n')
+        self.assertIsNone(entry['sdk_min'])
+
+    def test_embedded_catalog(self):
+        path = app(self.uploads / 'apps/chat.pkg89', '1', 'sdk=0.80',
+                   extra='description=Manifest\nicon=7\n')
+        info = dict(description='Bücher', icon=32, platforms=['sgold2-240x320'],
+                    sdk_min='0.90', sdk_max='0.100')
+        with ZipFile(path, 'a') as z:
+            z.writestr('catalog.json', json.dumps(info))
+        publish(self.root)
+        entry, = self.request('sdk=0.100&q=b%C3%BCcher')['apps']
+        self.assertEqual({k: entry[k] for k in info}, info)
+        for query in ['sdk=0.89', 'sdk=0.101', 'platform=sgold2-132x176']:
+            self.assertEqual(self.request(query)['apps'], [])
+        path.with_suffix('.json').write_text('{"icon":12}')
+        publish(self.root)
+        entry, = self.request('')['apps']
+        self.assertEqual(entry['icon'], 12)
+        self.assertEqual(entry['description'], 'Bücher')
+
+    def test_invalid_embedded_catalog_preserves_feed(self):
+        path = package(self.uploads / 'apps/demo.pkg89')
+        publish(self.root)
+        before = self.feed('apps')
+        for bad in ['{', '[]', '{"name":"other"}', '{"icon":true}', '{"platforms":["bad"]}',
+                    '{"sdk_min":"0.100","sdk_max":"0.90"}', b'\xff']:
+            with self.subTest(bad=bad):
+                with ZipFile(package(path), 'a') as z:
+                    z.writestr('catalog.json', bad)
+                with self.assertRaises(ValueError):
+                    publish(self.root)
+                self.assertEqual(self.feed('apps'), before)
+
     def test_search_platform_and_pagination(self):
         apps = self.uploads / 'apps'
         package(apps / 'demo.pkg89')

@@ -1,11 +1,114 @@
-# fw89-swouta
+# FW89 store backend
 
 Public firmware and app downloads for FW89 at https://fw89-store.siepatch.dev.
 A Python 3.11+ script on the host reads the ZIP manifests, validates the uploads
 and generates files for nginx. There is no database. Phones can
 send their logs, which stay private ([Phone logs](#phone-logs)).
 
-## Deploy
+## Local Docker store
+
+This is an API for the FW89 App store. Start at
+[the catalog](http://127.0.0.1:8089/v1/apps). The site root returns 404.
+A new checkout has no releases. Only phone logs are uploaded over HTTP.
+Maintainers publish packages from the host filesystem.
+
+Run from the backend checkout with Python 3.11+, Docker and Compose v2.
+Use `sudo docker` if the account needs it. Run the publisher as the checkout owner.
+
+```sh
+./publish.py
+install -d -m 700 logs
+sudo docker compose -f compose.local.yml up -d --build
+sudo docker compose -f compose.local.yml ps
+curl -fsS 'http://127.0.0.1:8089/v1/apps?platform=sgold2-240x320&sdk=0.103'
+sudo docker compose -f compose.local.yml logs --tail 30
+```
+
+If your UID or GID differs from 1000, set `LOGS_USER=uid:gid` in `.env`
+using the numbers from `id -u` and `id -g`. Set `STORE_PORT` there to change
+the local port. No proxy or certificate is needed. Use
+`sudo docker compose -f compose.local.yml down` to stop and remove the
+containers. The files stay on the host. Repeat the up command to restart.
+Stop the local stack before switching the same checkout to production.
+
+From another computer, run `ssh -N -L 8089:127.0.0.1:8089 user@server`
+and open the local catalog link there. The phone client uses
+`https://fw89-store.siepatch.dev` and needs the HTTPS deployment below.
+For manual installation, copy a compatible downloaded package to the phone,
+open it in Files and choose Install. In the phone terminal, use `packages`
+to list installed packages and `uninstall calculator.pkg89` to remove one.
+Delisting on the server leaves installed copies alone.
+
+### Restarting Docker in the /workspace sandbox
+
+Skip this on ordinary Docker hosts. This sandbox has no systemd and cannot
+mount Docker overlay layers on its root filesystem. Its Docker images and
+containers use a temporary memory filesystem. After a sandbox reboot, if
+`sudo docker info` fails because the daemon is down, run the following once
+and then repeat the local startup commands above. Store data stays in the
+checkout. Rebuilding images needs network access.
+
+```sh
+sudo mkdir -p /run/fw89-docker
+mountpoint -q /run/fw89-docker || sudo mount -t tmpfs -o size=1g,mode=710 tmpfs /run/fw89-docker
+sudo sh -c 'nohup dockerd --data-root=/run/fw89-docker >/run/fw89-dockerd.log 2>&1 </dev/null &'
+sleep 3
+sudo docker info
+```
+
+## Prepare, publish and withdraw an app
+
+Use an existing release `.pkg89`, or package a built FW89 module with the SDK.
+This example uses the sibling FW89 checkout and its 240x320 Calculator build.
+Use your actual module, version and supported platforms. Check the SDK and
+dependencies with `info`. Each package is limited to 8 MiB.
+
+```sh
+tool=../FW89/tools/sdk/fw89pkg.py
+python3 "$tool" pkg --name calculator --version 1.0 --title Calculator \
+  --description "Calculator for FW89" --platforms sgold2-240x320 \
+  -o calculator-1.0.pkg89 ../FW89/build/sgold2-240x320/packages/calculator.elf
+python3 "$tool" info calculator-1.0.pkg89
+mv calculator-1.0.pkg89 uploads/apps/
+./publish.py
+curl -fsS 'http://127.0.0.1:8089/v1/apps?q=calculator'
+```
+
+For a remote store, replace the move and publish steps above with these
+commands. Adjust the SSH account and checkout path. Stage the package outside
+`uploads/` on the same filesystem so publishing cannot read a partial transfer.
+
+```sh
+scp calculator-1.0.pkg89 user@server:fw89-store-backend/
+ssh user@server 'cd fw89-store-backend && mv calculator-1.0.pkg89 uploads/apps/ && ./publish.py'
+```
+
+For an update, keep the manifest name, raise the version and use a new
+filename. To roll back, move the new version out of the upload tree and
+publish. The previous compatible version becomes visible again. To delist
+an app entirely, withdraw every version and platform build. Move any matching
+sidecar JSON files and `.screenshots` directories too. To withdraw Calculator 1.0, run the following in Bash.
+
+```sh
+mkdir -p withdrawn
+mv uploads/apps/calculator-1.0.pkg89 withdrawn/
+./publish.py
+```
+
+Keep withdrawn files private. To withdraw firmware,
+move its release directory out of `uploads/` and publish, or move just the
+update with its matching apps bundle. A failed validation leaves the last
+feeds in place. Fix or withdraw the reported file and publish again.
+
+**Delisted downloads remain accessible by URL.** For a permanent takedown,
+record the URL before withdrawing, publish, then check the exact filename
+against all generated feeds with `grep -rF -- 'HASH.pkg89' public/v1/`.
+Only if no feed references it and the search succeeded without errors,
+move that exact file from `public/files/` to private storage. Check for
+HTTP 404. Do the same for any screenshots or bundles that need removal.
+Previously cached copies can persist for a year.
+
+## Deploy over HTTPS
 
 Point the hostname at the Docker host. Start [perk11/nginx-proxy](https://github.com/perk11/nginx-proxy)
 and its Let's Encrypt companion as described in that project's README. They use
@@ -16,7 +119,7 @@ This service exposes no host ports.
 cp .env.example .env
 # Set LETSENCRYPT_EMAIL in .env to your address.
 ./publish.py
-mkdir -m 700 logs
+install -d -m 700 logs
 docker compose up -d --build
 curl -fsS https://fw89-store.siepatch.dev/v1/apps
 ```
@@ -69,8 +172,8 @@ or use a named subfolder there. For example, from your development machine,
 assuming the project lives in the deployment user's home directory.
 
 ```sh
-scp bluetooth-fix.upd89 user@fw89-store.siepatch.dev:fw89-swouta/uploads/one-offs/
-ssh user@fw89-store.siepatch.dev 'cd fw89-swouta && ./publish.py'
+scp bluetooth-fix.upd89 user@fw89-store.siepatch.dev:fw89-store-backend/uploads/one-offs/
+ssh user@fw89-store.siepatch.dev 'cd fw89-store-backend && ./publish.py'
 ```
 
 Keep each optional `_Apps.pkg89` beside its matching firmware with the same
@@ -103,7 +206,7 @@ curl --data-binary @logs.zip -H 'Content-Type: application/zip' https://fw89-sto
 
 ## Firmware discovery
 
-All endpoints use HTTPS at `fw89-store.siepatch.dev`. Each firmware feed
+Production endpoints use HTTPS at `fw89-store.siepatch.dev`. Each firmware feed
 returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
 `{platform}` with the shared build identifier.
 
@@ -184,28 +287,42 @@ see the new version. A collection needs what its most demanding module needs.
 There is no newest SDK unless you set one. Set it on the old version when a new SDK
 breaks it and there is no newer version yet, or phones get a package they refuse to
 install. Both limits can be in the package's manifest (`sdk-min=0.71`, `sdk-max=0.89`,
-written by `fw89pkg.py pkg --sdk-min 0.71 --sdk-max 0.89`) or in the JSON file below
-(`sdk_min`, `sdk_max`), which has precedence.
-
-SDK versions compare as numbers, so 0.100 is newer than 0.90.
+written by `fw89pkg.py pkg --sdk-min 0.71 --sdk-max 0.89`). An empty limit
+clears an inferred bound. SDK versions compare numerically, so 0.100 is newer than 0.90.
 
 ### Adding app metadata
 
-The package alone is enough. The publisher reads the first UI module's
-`fw89_app_def` v1 icon from the ARM ELF without running it. The fallback is
-FW89_ICON_SQUARES_FOUR (62). The catalog also accepts `description`, numeric
-`icon` and comma-separated `platforms` in the ELF or package manifest, with
-package fields taking precedence. These are optional catalog conventions.
-The current SDK does not emit all of them.
+Use `--description`, `--icon` (0–99) and `--platforms` (comma-separated IDs)
+with `fw89pkg.py pkg` or `collect`. Upload only the resulting package.
+The publisher uses the package manifest first, then the first UI module's
+metadata. The fallback icon is FW89_ICON_SQUARES_FOUR (62).
 
-To supply missing fields or override them, add a JSON file with the same
-stem. All keys are optional. To add screenshots, use numbered PNGs in a
-matching directory. The publisher sorts them by filename.
+In Bash, `--description $'First paragraph.\n\nSecond paragraph.'` produces
+these UTF-8 manifest records:
+
+```ini
+description=First paragraph.
+description=
+description=Second paragraph.
+```
+
+The API joins those lines with newline characters. The whole manifest is
+limited to 8192 bytes. Collections have their own listing.
+
+Existing scripts can use `--catalog listing.json` as input. Explicit flags
+override those defaults. The SDK writes the fields into the manifest.
+Older packages containing a root `catalog.json` keep their original precedence
+over the manifest. A same-stem JSON file beside the package overrides individual
+fields on the server. Both JSON inputs accept `description`, numeric `icon`,
+a `platforms` array, and `sdk_min` and `sdk_max` strings or null.
+
+Screenshots stay outside the archive. Add numbered PNGs in a matching
+directory. The publisher sorts them by filename.
 
 ```text
 uploads/apps/
   chat.pkg89
-  chat.json
+  chat.json              # optional server override
   chat.screenshots/
     01.png
     02.png

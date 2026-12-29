@@ -48,7 +48,7 @@ def sdk_minimum(z, records):
     SDK it was built with. None if no module says."""
     versions = [v for k, v in records if k == 'sdk-min']
     if versions:
-        return max(versions, key=sdk_version)
+        return max(filter(None, versions), key=sdk_version, default=None)
     for key, member in records:
         if key == 'pkg':
             with ZipFile(io.BytesIO(z.read(member))) as inner:
@@ -79,7 +79,7 @@ def manifest(z):
     return [line.split('=', 1) for line in z.read('manifest').decode('utf-8-sig').splitlines()]
 
 
-def embedded(path):
+def embedded(path, builds):
     with ZipFile(path) as z:
         records = manifest(z)
         info = module_info(z, [v for k, v in records if k == 'elf'])
@@ -88,9 +88,13 @@ def embedded(path):
             if values:
                 info[field] = ('\n' if field == 'description' else ',').join(values)
         platforms = info.get('platforms', info.get('platform'))
-        return dict(icon=int(info.get('icon', 62)), description=info.get('description', ''),
-                    platforms=[p.strip() for p in platforms.split(',')] if platforms else [],
-                    sdk_min=sdk_minimum(z, records), sdk_max=sdk_maximum(z, records))
+        result = dict(icon=int(info.get('icon', 62)), description=info.get('description', ''),
+                      platforms=[p.strip() for p in platforms.split(',')] if platforms else [],
+                      sdk_min=sdk_minimum(z, records), sdk_max=sdk_maximum(z, records))
+        if 'catalog.json' in z.namelist():
+            apply_metadata(result, z.read('catalog.json'), 'catalog.json')
+            validate(result, 'catalog.json', builds)
+        return result
 
 
 def screenshot(path, work):
@@ -104,15 +108,17 @@ def screenshot(path, work):
     return '/files/' + name
 
 
-def enrich(app, source, work, builds):
-    info = embedded(work / Path(app['url']).name)
-    sidecar = source.with_suffix('.json')
-    if sidecar.exists():
-        override = json.loads(sidecar.read_text(encoding='utf-8'))
-        if not isinstance(override, dict) or override.keys() - info.keys():
-            raise ValueError(f'{sidecar}: expected description, icon, platforms, '
-                             'sdk_min or sdk_max')
-        info.update(override)
+def apply_metadata(info, data, source):
+    try:
+        override = json.loads(data.decode('utf-8'))
+    except (ValueError, RecursionError) as exc:
+        raise ValueError(f'{source}: invalid catalog JSON: {exc}') from exc
+    if not isinstance(override, dict) or override.keys() - info.keys():
+        raise ValueError(f'{source}: expected description, icon, platforms, sdk_min or sdk_max')
+    info.update(override)
+
+
+def validate(info, source, builds):
     platforms = info['platforms']
     if not isinstance(platforms, list) or any(not isinstance(p, str) or p not in builds for p in platforms):
         raise ValueError(f'{source}: unsupported platforms {platforms!r}')
@@ -123,6 +129,15 @@ def enrich(app, source, work, builds):
         raise ValueError(f'{source}: sdk_min is newer than sdk_max')
     if not isinstance(info['description'], str):
         raise ValueError(f'{source}: expected a description string')
+
+
+def enrich(app, source, work, builds):
+    package = work / Path(app['url']).name
+    info = embedded(package, builds)
+    sidecar = source.with_suffix('.json')
+    if sidecar.exists():
+        apply_metadata(info, sidecar.read_bytes(), sidecar)
+    validate(info, source, builds)
     folder = source.with_suffix('.screenshots')
     if folder.is_symlink():
         raise ValueError(f'{folder}: expected regular directory')

@@ -1,0 +1,13 @@
+services:
+  catalog:
+    extends: {file: services.yml, service: catalog}
+  logs:
+    extends: {file: services.yml, service: logs}
+  web:
+    extends: {file: services.yml, service: web}
+    ports:
+      - "127.0.0.1:${STORE_PORT:-8089}:80"
+
+networks:
+  backend:
+    internal: true
