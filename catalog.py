@@ -169,8 +169,22 @@ def apply_metadata(info, data, source):
         override = json.loads(data.decode('utf-8'))
     except (ValueError, RecursionError) as exc:
         raise ValueError(f'{source}: invalid catalog JSON: {exc}') from exc
-    if not isinstance(override, dict) or override.keys() - info.keys():
-        raise ValueError(f'{source}: expected only {", ".join(info)}')
+    keys = set(info)
+    if 'translations' in info:
+        keys.update(('authors', 'license', 'categories', 'homepage'))
+    if not isinstance(override, dict) or override.keys() - keys:
+        raise ValueError(f'{source}: expected only {", ".join(sorted(keys))}')
+    for key in ('license', 'homepage'):
+        if key in override and not isinstance(override[key], str):
+            raise ValueError(f'{source}: expected text for {key}')
+    if 'categories' in override and (not isinstance(override['categories'], list)
+            or any(not isinstance(c, str) for c in override['categories'])):
+        raise ValueError(f'{source}: expected categories as a list of strings')
+    if 'authors' in override and (not isinstance(override['authors'], list)
+            or any(not isinstance(a, dict) or not a.get('name')
+                   or a.keys() - {'name', 'email', 'homepage'}
+                   or any(not isinstance(v, str) for v in a.values()) for a in override['authors'])):
+        raise ValueError(f'{source}: expected named authors')
     info.update(override)
 
 

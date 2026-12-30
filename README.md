@@ -67,11 +67,19 @@ sudo docker info
 
 It builds every app from the `main` branch of `../FW89`, and Telegram from the last commit of
 `../fw89-telegram`, for all three platforms. The builds are in checkouts of its own under
-`.build/`, so uncommitted work never gets into the store. Telegram's package has the API ID and
-hash from `../fw89-telegram/.env` built in, so its users don't need their own. Anyone can read
+`.build/`, so uncommitted work never gets into the store. When present, Telegram's API ID and
+hash from `../fw89-telegram/.env` are built in, so its users don't need their own. Anyone can read
 them out of the public package. The first run takes several minutes. Later ones build only what changed.
 Keep `.build/`: a build in a new checkout can put the same functions in another order, and those
 apps then count as changed once.
+
+To include another trusted local Git repository, pass `--app /path/to/app` (repeatable).
+The script clones its committed HEAD and runs the SDK's `fw89pkg.py build`. Custom commands
+execute with the builder's privileges, including on a dry run. Build untrusted repositories
+on a separate isolated worker. The prepare step reads a same-directory `fw89.json` beside
+`<name>.pkg89` or the corresponding FW89 app manifest. It takes the description, translations,
+screen-specific PNGs and store metadata from that project. `listings/apps.toml` supplies
+fallbacks for older trees, library and resource packages. The SDK guide documents the fields.
 
 Only apps whose contents or listing changed are written. ZIP dates don't count, and neither
 does the SDK version alone, as older builds run on newer firmware. The files are named

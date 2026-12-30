@@ -5,7 +5,7 @@
 
 FW89 is a clean checkout whose three shared images are built, for example by its tools/kit.py
 --flasher-only. Each package goes to OUT once per platform, with its description, translation and
-screenshots from listings/apps.toml, but only if its contents or its listing changed. --package adds
+screenshots from fw89.json or listings/apps.toml, but only if its contents or its listing changed. --package adds
 one that is built elsewhere. Other versions in OUT stay, and so do builds for older SDKs. Look at the
 result and then run publish.py. rebuild_apps.py does all of it, the build included.
 """
@@ -50,6 +50,48 @@ def screenshots(patterns, fw89, platform):
             if path.is_file():
                 yield path
                 break
+
+
+def project_listing(source, fw89, platform):
+    """Prefer the source project's listing. A firmware app refers to the FW89 tree."""
+    name = source.stem
+    paths = [(source.parent / 'fw89.json', source.parent),
+             (fw89 / 'apps' / name / 'fw89.json', fw89),
+             (fw89 / 'apps/organizer' / name / 'fw89.json', fw89)]
+    if name == 'agave':
+        paths.append((fw89 / 'third_party/fw89-agave/fw89.json', fw89 / 'third_party/fw89-agave'))
+    for path, root in paths:
+        if not path.is_file():
+            continue
+        obj = json.loads(path.read_text('utf-8'))
+        if obj.get('schema') != 1 or obj.get('name') != name:
+            raise ValueError(f'{path}: expected schema 1 and name {name}')
+        platforms = obj.get('platforms', [])
+        if platforms and platform not in platforms:
+            return {'not_on': [platform]}
+        listing = {k: obj[k] for k in ('icon', 'screens', 'authors', 'license', 'homepage', 'categories')
+                   if k in obj}
+        listing['translations'] = {}
+        for key in ('title', 'description'):
+            value = obj.get(key, '')
+            values = value if isinstance(value, dict) else {'en': value}
+            if key == 'description':
+                listing[key] = values['en']
+            for lang, text in values.items():
+                if lang in catalog.LANGUAGES:
+                    listing['translations'].setdefault(lang, {})[key] = text
+        shots = obj.get('screenshots', [])
+        if isinstance(shots, dict):
+            shots = shots.get(PLATFORMS[platform][1], shots.get('all', []))
+        files = []
+        for shot in shots:
+            file = (root / shot).resolve()
+            if (Path(shot).is_absolute() or not file.is_relative_to(root.resolve())
+                    or not file.is_file() or not file.read_bytes().startswith(b'\x89PNG\r\n\x1a\n')):
+                raise ValueError(f'{path}: invalid screenshot {shot}')
+            files.append(file)
+        return {'metadata': listing, 'pictures': files, 'version': obj['version']}
+    return None
 
 
 def module(data):
@@ -103,6 +145,8 @@ def pictures(folder):
 def prepare(package, listing, platform, fw89, out, dry_run):
     """Brings one app's upload up to date. Returns what changed, or None."""
     name, version, sdk = describe(package)
+    if 'version' in listing and listing['version'] != version:
+        raise ValueError(f'{package}: version differs from fw89.json')
     # A build for a newer SDK goes beside the older one, which phones with older firmware still need.
     target = out / f'{name}-{version}-{platform}-sdk{sdk}.pkg89'
     new = contents(package)
@@ -124,13 +168,18 @@ def prepare(package, listing, platform, fw89, out, dry_run):
         if not dry_run:
             shutil.copyfile(package, target)
 
-    sidecar = dict(description=listing['en'], platforms=[platform],
-                   translations=dict(ru=dict(title=listing['ru_title'], description=listing['ru'])))
-    if 'icon' in listing:
-        sidecar['icon'] = listing['icon']
+    if 'metadata' in listing:
+        sidecar = dict(listing['metadata'], platforms=[platform])
+        files = listing['pictures']
+    else:
+        sidecar = dict(description=listing['en'], platforms=[platform],
+                       translations=dict(ru=dict(title=listing['ru_title'], description=listing['ru'])))
+        if 'icon' in listing:
+            sidecar['icon'] = listing['icon']
+        files = screenshots(listing.get('screenshots', ()), fw89, platform)
     text = json.dumps(sidecar, ensure_ascii=False, indent=2) + '\n'
     path, folder = target.with_suffix('.json'), target.with_suffix('.screenshots')
-    shots = [p.read_bytes() for p in screenshots(listing.get('screenshots', ()), fw89, platform)]
+    shots = [p.read_bytes() for p in files]
     if not path.exists() or path.read_text('utf-8') != text or pictures(folder) != shots:
         change = change or 'new listing'
         if not dry_run:
@@ -155,7 +204,10 @@ def update(fw89, packages, out, dry_run=False):
         # Built but not preinstalled on SGOLD.
         extra = ('cjkfont.so', 'ffmpeg-extra.pkg89', 'ssh.pkg89') if platform == 'sgold' else ()
         sources = {built / n for n in (*names, *extra)} | set(packages)
-        unknown = sorted(s.name for s in sources if s.stem not in listings)
+        if len({s.stem for s in sources}) != len(sources):
+            raise ValueError(f'{platform}: duplicate package names in build inputs')
+        resolved = {s: project_listing(s, fw89, platform) or listings.get(s.stem) for s in sources}
+        unknown = sorted(s.name for s in sources if resolved[s] is None)
         if unknown:
             raise ValueError(f'no listing in listings/apps.toml for {", ".join(unknown)}')
         others = {p for p in built.iterdir() if p.suffix in ('.elf', '.so', '.pkg89')} - sources
@@ -165,7 +217,7 @@ def update(fw89, packages, out, dry_run=False):
         offered = set()
         with tempfile.TemporaryDirectory() as work:
             for source in sorted(sources, key=lambda s: s.stem):
-                listing = listings[source.stem]
+                listing = resolved[source]
                 if platform in listing.get('not_on', ()):
                     continue
                 package = packed(source, tool, Path(work))

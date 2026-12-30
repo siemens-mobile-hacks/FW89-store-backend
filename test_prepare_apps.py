@@ -49,6 +49,29 @@ class PrepareTest(unittest.TestCase):
     def files(self):
         return {str(p.relative_to(self.out)): p.read_bytes() for p in self.out.rglob('*') if p.is_file()}
 
+    def test_manifest_listing(self):
+        self.build()
+        (self.root / 'listings/apps.toml').write_text('')
+        png = b'\x89PNG\r\n\x1a\nimage'
+        (self.built / 'shot.png').write_bytes(png)
+        project = dict(schema=1, name='chat', version='1.0', title={'en': 'Chat', 'ru': 'Чат'},
+                       description={'en': 'New', 'ru': 'Новый'}, license='MIT',
+                       screenshots={'240x320': ['shot.png']})
+        manifest = self.built / 'fw89.json'
+        manifest.write_text(json.dumps(project))
+        self.assertEqual(self.update(), 1)
+        sidecar = json.loads(next(self.out.glob('*.json')).read_text())
+        self.assertEqual(sidecar['description'], 'New')
+        self.assertEqual(sidecar['license'], 'MIT')
+        self.assertEqual(sidecar['translations']['ru']['title'], 'Чат')
+        self.assertEqual(next(self.out.rglob('*.png')).read_bytes(), png)
+        self.assertEqual(self.update(), 0)
+        manifest.write_text(json.dumps(project | {'screenshots': ['../shot.png']}))
+        with self.assertRaisesRegex(ValueError, 'invalid screenshot'):
+            self.update()
+        manifest.write_text(json.dumps(project | {'platforms': ['sgold']}))
+        self.assertEqual(self.update(), 0)
+
     def test_only_changes_are_written(self):
         self.build()
         self.assertEqual(self.update(dry_run=True), 1)

@@ -2,17 +2,17 @@
 """Build FW89's apps from its main branch and publish those that changed.
 
   rebuild_apps.py [--dry-run] [--ref main] [--fw89 ../FW89] [--telegram ../fw89-telegram | --no-telegram]
-                  [--package OTHER.pkg89]
+                  [--app TRUSTED_REPO] [--package OTHER.pkg89]
 
 Builds in checkouts of its own under .build/, from commits only: uncommitted work never gets into the
-store. The one local file it takes is Telegram's .env, whose API ID and hash the store's package has
+store. The one optional local file it takes is Telegram's .env, whose API ID and hash the store's package has
 built in. An app counts as changed if its contents or its listing in
-listings/apps.toml did. Everything else in uploads/apps/ stays, and so do the firmware releases.
+fw89.json or listings/apps.toml did. Everything else in uploads/apps/ stays, and so do the firmware releases.
 """
 import argparse
 import fcntl
+import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -65,19 +65,20 @@ def build(fw89):
         raise ValueError(f'{", ".join(failed)} did not build, see the log in {BUILD}')
 
 
-def telegram(repo, fw89):
-    """The package has the API ID and hash of the repository's .env built in."""
-    key = repo / '.env'
-    if not key.is_file() or not re.search(r'(?m)^TG_API_ID *:?= *[0-9]+', key.read_text()):
-        raise ValueError(f'{key} needs TG_API_ID and TG_API_HASH. Or leave Telegram out with --no-telegram')
-    tree = BUILD / 'telegram'
+def build_app(repo, fw89, folder, telegram=False):
+    """Build only explicitly trusted checkouts. Their custom commands run as this user."""
+    tree = BUILD / folder
     shutil.rmtree(tree, ignore_errors=True)
     run('git', 'clone', '--quiet', '--no-hardlinks', repo.resolve(), tree, cwd=BUILD)
-    print('Telegram', output('git', 'log', '-1', '--format=%h %cs %s', cwd=tree), flush=True)
-    shutil.copyfile(key, tree / '.env')
-    # -s: make would print the hash with every compiler command.
-    run('make', '-s', f'-j{os.cpu_count()}', f'FW89={fw89}', cwd=tree)
-    return tree / 'telegram.pkg89'
+    print(repo.name, output('git', 'log', '-1', '--format=%h %cs %s', cwd=tree), flush=True)
+    if not (tree / 'fw89.json').is_file():
+        raise ValueError(f'{repo}: missing fw89.json')
+    if telegram and (repo / '.env').is_file():
+        shutil.copyfile(repo / '.env', tree / '.env')
+    run(sys.executable, fw89 / 'tools/sdk/fw89pkg.py', 'build', '.', '--sdk',
+        fw89 / 'build/sgold2-240x320/sdk', cwd=tree)
+    name = json.loads((tree / 'fw89.json').read_text())['name']
+    return tree / f'{name}.pkg89'
 
 
 def main():
@@ -85,6 +86,8 @@ def main():
     parser.add_argument('--fw89', type=Path, default=HERE.parent / 'FW89', help='the FW89 repository')
     parser.add_argument('--ref', default='main', help='the FW89 commit or branch to build')
     parser.add_argument('--telegram', type=Path, default=HERE.parent / 'fw89-telegram')
+    parser.add_argument('--app', type=Path, action='append', default=[],
+                        help='also build a trusted local Git repository with fw89.json')
     parser.add_argument('--no-telegram', action='store_true')
     parser.add_argument('--package', type=Path, action='append', default=[],
                         help='also offer this .pkg89, built elsewhere for all platforms')
@@ -100,7 +103,9 @@ def main():
         build(fw89)
         packages = [p.resolve() for p in a.package]
         if not a.no_telegram:
-            packages.append(telegram(a.telegram, fw89))
+            packages.append(build_app(a.telegram, fw89, 'telegram', telegram=True))
+        for i, repo in enumerate(a.app):
+            packages.append(build_app(repo, fw89, f'app-{i}'))
         if prepare_apps.update(fw89, packages, HERE / 'uploads/apps', a.dry_run) and not a.dry_run:
             firmware, apps = publish(HERE)
             print(f'Published {firmware} firmware updates and {apps} catalog packages')

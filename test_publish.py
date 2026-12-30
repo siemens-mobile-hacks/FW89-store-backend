@@ -394,6 +394,20 @@ class PublishTest(unittest.TestCase):
                   json.loads((website.HERE / 'phones.json').read_text('utf-8'))}
         self.assertEqual(phones, {(m, b) for b, models in BUILDS.items() for m in models})
 
+    def test_project_metadata(self):
+        path = package(self.uploads / 'apps/demo.pkg89')
+        listing = dict(license='MIT', homepage='https://example.org',
+                       authors=[dict(name='Alice')], categories=['Utilities'])
+        sidecar = path.with_suffix('.json')
+        sidecar.write_text(json.dumps(listing))
+        publish(self.root)
+        entry, = self.request('name=demo')['apps']
+        for key, value in listing.items():
+            self.assertEqual(entry[key], value)
+        sidecar.write_text(json.dumps(dict(authors=['Alice'])))
+        with self.assertRaisesRegex(ValueError, 'expected named authors'):
+            publish(self.root)
+
     def test_translations(self):
         path = package(self.uploads / 'apps/demo.pkg89')
         app(self.uploads / 'apps/chat.pkg89', '1')
