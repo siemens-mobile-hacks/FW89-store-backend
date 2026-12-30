@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import releases
 import website
 from archives import metadata
 from catalog import enrich
@@ -168,7 +169,9 @@ def flasher_files(update_path, update, work):
 
 def scan(folder, work):
     entries = []
-    paths = sorted(p for p in folder.rglob('*') if p.suffix in ('.upd89', '.pkg89'))
+    paths = sorted(p for p in folder.rglob('*') if p.suffix in ('.upd89', '.pkg89')
+                   and not (folder.name in CHANNELS and p.parent.name == 'packages'
+                            and re.fullmatch('[0-9a-f]{64}', p.stem)))
     packages = {}
     for path in paths:
         if path.is_symlink() or not path.is_file():
@@ -200,6 +203,11 @@ def scan(folder, work):
             date.fromisoformat(label[:10])
             site['number'] = number(path.parent)
         update['release'] = label
+        plan = path.with_suffix('.release.json')
+        if plan.exists():
+            if folder.name not in CHANNELS or update['models'] != list(BUILDS[update['build']]):
+                raise ValueError(f'{plan}: expected a full-platform stable or testing release')
+            site['plan'] = releases.inspect(plan, update, folder.name, work)
         site['name'] = public_name(path.name, update)
         site['files'], site['zip'] = flasher_files(path, update, work)
         bundle = packages.pop(path.with_name(path.stem + '_Apps.pkg89'), None)
@@ -260,13 +268,15 @@ def channel_feeds(folder, releases):
             latest.append(dict(release, models=models))
             covered.update(models)
     folder.mkdir()
+    if releases and 'plan' in releases[0]['site']:
+        (folder / 'release.json').write_bytes(releases[0]['site']['plan'])
     write_feed(folder / 'latest.json', 'updates', [phone_entry(r) for r in latest])
     write_feed(folder / 'history.json', 'updates', [phone_entry(r) for r in releases])
 
 
 def build(uploads, public, work):
     for path in uploads.iterdir():
-        if path.name not in FOLDERS and (path.is_dir() or path.suffix in ('.upd89', '.pkg89')):
+        if path.name not in (*FOLDERS, 'packages') and (path.is_dir() or path.suffix in ('.upd89', '.pkg89')):
             raise ValueError(f'{path}: expected one of {FOLDERS}')
     feeds = work / 'v1'
     feeds.mkdir()
@@ -294,10 +304,21 @@ def build(uploads, public, work):
     # Make downloads available before publishing references to them.
     for path in work.iterdir():
         if path.is_file():
-            path.chmod(0o644)
-            path.replace(public / 'files' / path.name)
+            target = public / 'files' / path.name
+            if path.suffix == '.pkg89' and target.is_file():
+                with target.open('rb') as f:
+                    if hashlib.file_digest(f, 'sha256').hexdigest() == path.stem:
+                        continue
+            if path.stat().st_mode & 0o777 != 0o644:
+                path.chmod(0o644)
+            path.replace(target)
     # A page only refers to the files of its own build, so the pages come after them.
     pages = sorted((p for p in (work / 'site').rglob('*') if p.is_file()), key=lambda p: p.suffix == '.html')
+    for platform in BUILDS:
+        for channel in CHANNELS:
+            plan = Path('v1') / platform / channel / 'release.json'
+            if not (work / plan).exists():
+                (public / plan).unlink(missing_ok=True)
     for path in [*feeds.rglob('*.json'), *pages]:
         target = public / path.relative_to(work)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -311,7 +332,7 @@ def build(uploads, public, work):
 def publish(root):
     uploads = root / 'uploads'
     public = root / 'public'
-    for name in FOLDERS:
+    for name in (*FOLDERS, 'packages'):
         (uploads / name).mkdir(parents=True, exist_ok=True)
     for directory in (public, public / 'files', public / 'v1'):
         directory.mkdir(exist_ok=True)

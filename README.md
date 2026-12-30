@@ -79,9 +79,8 @@ does the SDK version alone, as older builds run on newer firmware. The files are
 
 - **A new version, or a changed app that needs a newer SDK,** goes beside the older file, which
   phones with older firmware still get.
-- **A changed app with the same version and SDK** replaces its file. The script says "still
-  version 1.0" then. Phones can't tell the two apart, so raise the version in FW89 for a
-  change that users should notice.
+- **A changed app with the same version, SDK and platform** fails preparation.
+  Raise the application version before publishing changed code.
 - **A version raised without any other change** is not published. The script names the app
   and the older version stays.
 - **An app that is no longer built** stays and is named at the end. Withdraw it by hand.
@@ -145,7 +144,7 @@ feeds in place. Fix or withdraw the reported file and publish again.
 
 **Delisted downloads remain accessible by URL.** For a permanent takedown,
 record the URL before withdrawing, publish, then check the exact filename
-against all generated feeds with `grep -rF -- 'HASH.pkg89' public/v1/`.
+against all generated feeds and pinned manifests with `grep -rF -- 'HASH' public/v1/ public/files/*.json`.
 Only if no feed references it and the search succeeded without errors,
 move that exact file from `public/files/` to private storage. Check for
 HTTP 404. Do the same for any screenshots or bundles that need removal.
@@ -427,3 +426,37 @@ set `platforms` explicitly for platform-specific builds.
 
 The bundled ELF reader in `vendor/elf32.py` comes from FW89's
 `tools/sdk/elf32.py` at 846ec2302 under the MIT license in `vendor/LICENSE`.
+
+
+## System updates
+
+Build a clean FW89 kit and copy the same-stem `.upd89`, `.release.json` and `.exports.json` into a
+dated stable or testing folder. A release manifest must cover the entire platform.
+The three platforms remain unchanged. Keep the kit's `_Apps.pkg89` offline
+unless you want a collection on the website.
+
+Merge the kit's hash-named `packages/` files into `uploads/packages/` once.
+A dated folder can also have a `packages/` subdirectory. All channels,
+platforms and catalog entries share `public/files/<sha256>.pkg89`. An existing
+public hash suffices, so later releases need only upload missing packages.
+**Treat hash-named files as immutable.** Files with mode 0644 on the same
+filesystem can be hard linked into the public pool. Use a fresh filename for new
+bytes and never overwrite an upload in place. The publisher copies if linking
+is unavailable. After successful publication the hash-named staging files can
+be removed. Keep named inputs to the manual catalog in `uploads/apps/`.
+
+Run `./publish.py`. It verifies the firmware revision, target and digest,
+package hashes, index and decompressed block checksums. It fills in the channel
+and stages downloads before publishing `/v1/PLATFORM/CHANNEL/release.json`.
+The client requests `/files/<sha256>.exports.json` only for firmware changes.
+Both JSON files support HTTP gzip. Hashes cover the uncompressed bytes.
+Preserve historical `.json`, `.pkg89` and `.upd89` files under `public/files`
+for devices resuming an approved release. A newest release without a manifest
+disables that automatic feed. Use a trusted HTTPS server. The hashes provide
+integrity checks and content addressing. The phone trusts the selected
+publisher and has no independent signature or rollback counter.
+
+The manual catalog accepts v2 packages. Rebuild unpublished v1 uploads before
+switching the publisher. A catalog item can include `newer_sdk` and
+`newer_version` when a newer build for that display requires newer firmware.
+The download on that item stays compatible with the requesting phone.

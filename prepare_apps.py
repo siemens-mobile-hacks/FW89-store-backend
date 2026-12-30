@@ -38,7 +38,7 @@ def packed(source, tool, work):
     info = dict(re.findall(r'^(name|version|title): (.+)$', text, re.M))
     out = work / (source.stem + '.pkg89')
     subprocess.run([sys.executable, tool, 'pkg', '-o', out, '--name', info['name'], '--version', info['version'],
-                    '--title', info.get('title', info['name']), source], check=True, stdout=subprocess.DEVNULL)
+                    source], check=True, stdout=subprocess.DEVNULL)
     return out
 
 
@@ -113,6 +113,8 @@ def prepare(package, listing, platform, fw89, out, dry_run):
         if old != version:
             print(f'{platform}: {name}: version {version} is the same as {old} but for the number, not published')
     else:
+        if target.exists():
+            raise ValueError(f'{target}: package contents changed. Increase the application version')
         if not present:
             change = f'new app, version {version}'
         elif version in [v for v, _, _ in present]:

@@ -67,6 +67,11 @@ def search(query, index):
         raise ValueError('Unknown language')
     term = args.get('q', '').strip().casefold()
     matches = []
+    newer = {}
+    if sdk and platform:
+        for candidate in available(index['apps'], platform, None, screen):
+            if numbers(candidate.get('sdk_min') or '0') > numbers(sdk):
+                newer[candidate['name']] = candidate
     for app in available(index['apps'], platform, sdk and numbers(sdk), screen):
         if args.get('name', app['name']) != app['name']:
             continue
@@ -75,6 +80,9 @@ def search(query, index):
         if term and not any(term in a[k].casefold() for a in (app, entry)
                             for k in ('name', 'title', 'description')):
             continue
+        future = newer.get(app['name'])
+        if future and numbers(future['version']) > numbers(app['version']):
+            entry.update(newer_sdk=future['sdk_min'], newer_version=future['version'])
         matches.append(entry)
     if language:
         matches.sort(key=lambda a: a['title'].casefold())

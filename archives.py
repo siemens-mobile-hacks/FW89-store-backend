@@ -18,7 +18,7 @@ def package(z, text):
         if not sep:
             raise ValueError('expected key=value')
         fields[key].append(value)
-    if required(fields, 'fw89-package') != '1':
+    if not text.startswith('fw89-package=2\n') or required(fields, 'fw89-package') != '2':
         raise ValueError('unsupported fw89-package')
     name = required(fields, 'name')
     version = required(fields, 'version')
@@ -28,8 +28,8 @@ def package(z, text):
         raise ValueError('invalid package version')
     for resource in fields['res']:
         z.getinfo('share/' + resource)
-    members = fields['elf'] + fields['pkg']
-    if not members or any(not z.getinfo(m).file_size for m in members):
+    members = fields['elf'] + fields['bin'] + fields['pkg']
+    if (not members and not fields['res']) or any(not z.getinfo(m).file_size for m in members):
         raise ValueError('missing or empty package contents')
     title = required(fields, 'title') if fields['title'] else name
     return dict(name=name, version=version, title=title, collection=bool(fields['pkg']))

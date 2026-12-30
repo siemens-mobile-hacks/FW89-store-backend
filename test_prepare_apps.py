@@ -36,7 +36,7 @@ class PrepareTest(unittest.TestCase):
 
     def build(self, version='1.0', code='a', sdk='0.103', day=1):
         with ZipFile(self.built / 'chat.pkg89', 'w') as z:
-            for name, data in (('manifest', f'fw89-package=1\nname=chat\nversion={version}\nelf=chat.elf\n'),
+            for name, data in (('manifest', f'fw89-package=2\nname=chat\nversion={version}\nelf=chat.elf\n'),
                                ('chat.elf', module('name=chat', 'kind=console', f'version={version}', f'sdk={sdk}', f'code={code}'))):
                 z.writestr(ZipInfo(name, (2026, 1, day, 0, 0, 0)), data)
 
@@ -64,10 +64,9 @@ class PrepareTest(unittest.TestCase):
             self.assertEqual(self.update(), 0)
             self.assertEqual(self.files(), first)
         self.build(code='b', day=3)
-        self.assertEqual(self.update(), 1)
-        self.assertIn('still version 1.0', self.text)
-        self.assertEqual(self.files().keys(), first.keys())
-        self.assertNotEqual(self.files()[stem + '.pkg89'], first[stem + '.pkg89'])
+        with self.assertRaisesRegex(ValueError, 'Increase the application version'):
+            self.update()
+        self.assertEqual(self.files(), first)
 
     def test_older_builds_stay(self):
         self.build()

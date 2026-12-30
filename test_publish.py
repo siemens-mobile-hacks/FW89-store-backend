@@ -1,16 +1,17 @@
+from unittest.mock import patch
 import hashlib
 import json
 import re
 import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from publish import BUILDS, publish
 import api
 import website
-from unittest.mock import patch
 
 
 def archive(path, manifest, **members):
@@ -36,14 +37,36 @@ def module(*fields):
 
 
 def app(path, version, *fields, extra='', name='chat'):
-    return archive(path, f'fw89-package=1\nname={name}\nversion={version}\n{extra}elf=a.elf\n',
+    return archive(path, f'fw89-package=2\nname={name}\nversion={version}\n{extra}elf=a.elf\n',
                    **{'a.elf': module(f'name={name}', 'kind=console', *fields)})
 
 
 def package(path):
-    return archive(path, 'fw89-package=1\nname=demo\nversion=1.0\ntitle=Demo\n'
+    return archive(path, 'fw89-package=2\nname=demo\nversion=1.0\ntitle=Demo\n'
                    'elf=demo.elf\nres=LICENSES.txt\n',
                    **{'demo.elf': b'module', 'share/LICENSES.txt': b''})
+
+
+def system_binary(name, bundle, *fields):
+    """Build a prelinked record carrying the module metadata used in a plan."""
+    manifest = '\0'.join((f'name={name}', 'version=1', 'kind=library', *fields, '')).encode()
+    strings = '\0'.join((name, '1', bundle, '')).encode()
+    metadata = 1280
+    manifest_offset = metadata + len(strings)
+    header = [0] * 49
+    header[1] = header[2] = header[13] = header[15] = header[16] = 4096
+    header[4] = 3
+    header[20:24] = [metadata, len(strings), manifest_offset, len(manifest)]
+    for index in (24, 26, 28, 30):
+        header[index] = manifest_offset + len(manifest)
+    header[40] = 1
+    wire = bytearray(header[2] - 1020)
+    wire[4:12] = b'FW89APP3'
+    struct.pack_into('<49I', wire, 12, *header)
+    struct.pack_into('<I', wire, 204, zlib.crc32(wire[4:204]))
+    wire[metadata - 1020:manifest_offset - 1020] = strings
+    wire[manifest_offset - 1020:manifest_offset - 1020 + len(manifest)] = manifest
+    return wire
 
 
 def update(folder, revision='abcdef1', targets='240x320'):
@@ -93,6 +116,114 @@ class PublishTest(unittest.TestCase):
     def feed(self, name):
         return json.loads((self.public / 'v1' / (name + '.json')).read_bytes())
 
+    def system_package(self, records, members):
+        lengths = [f'length={len(data)}' for data in members.values()]
+        manifest = ('\n'.join(['fw89-package=2', 'name=chat', 'version=1', *records, *lengths]) + '\n').encode()
+        checks = b''.join(hashlib.sha256(data[i:i + 32768]).digest()
+                          for data in members.values() for i in range(0, len(data), 32768))
+        package = self.root / 'chat.pkg89'
+        with ZipFile(package, 'w') as z:
+            z.writestr('manifest', manifest)
+            z.writestr('checksums', checks)
+            for name, data in members.items():
+                z.writestr(name, data, ZIP_DEFLATED)
+        digest = hashlib.sha256(package.read_bytes()).hexdigest()
+        index = hashlib.sha256(manifest + checks).hexdigest()
+        upload = self.uploads / 'packages' / (digest + '.pkg89')
+        package.rename(upload)
+        upload.chmod(0o644)
+        return upload, index
+
+    def release(self, path, upload, index, parts, migrations):
+        exports = path.with_suffix('.exports.json')
+        exports.write_text(json.dumps(dict(structures=[], exports=[['demo', '0x100', '0']], internalExports=[])))
+        digest = hashlib.sha256(exports.read_bytes()).hexdigest()
+        firmware = dict(bytes=path.stat().st_size, sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                        exportsSha256=digest)
+        pkg = dict(id='chat', bytes=upload.stat().st_size, sha256=upload.stem, indexSha256=index, parts=parts)
+        data = dict(format='FW89/2', platform='sgold2-240x320', channel=None, commit='abcdef1',
+                    sdk='0.104', firmware=firmware, packages=[pkg], migrations=migrations)
+        sidecar = path.with_suffix('.release.json')
+        sidecar.write_text(json.dumps(data))
+        publish(self.root)
+        feed = self.public / 'v1/sgold2-240x320/stable/release.json'
+        self.assertEqual(json.loads(feed.read_bytes()), dict(data, channel='stable'))
+        self.assertEqual((self.public / 'files' / (digest + '.exports.json')).read_bytes(), exports.read_bytes())
+        return data, sidecar, feed
+
+    def test_release(self):
+        path = update(self.uploads / 'stable/2026-12-01-01')
+        payload = b'example' * 6000
+        receipt = hashlib.sha256(b'hello\0' + hashlib.sha256(payload).digest()).hexdigest()[:32]
+        upload, index = self.system_package(['res=hello'], {'share/hello': payload})
+        part = dict(name='chat', version='1', kind=4, flash=49152, hot=0, data=0, metadata=4096,
+                    receipt=receipt, sdkMin='0', sdkMax=None, requires=[])
+        body, sidecar, feed = self.release(path, upload, index, [part], [['old-chat', 'chat']])
+        expected = feed.read_bytes()
+        stored = self.public / 'files' / upload.name
+        self.assertTrue(stored.samefile(upload))
+        inode = stored.stat().st_ino
+        upload.unlink()
+        publish(self.root)
+        self.assertEqual(stored.stat().st_ino, inode)
+        exports = path.with_suffix('.exports.json')
+        original = exports.read_bytes()
+        exports.unlink()
+        with self.assertRaises(ValueError):
+            publish(self.root)
+        for invalid in (b'{}', b'{"structures":[],"exports":[["demo"]],"internalExports":[]}',
+                        b'{"structures":[["demo",1]],"exports":[],"internalExports":[]}'):
+            exports.write_bytes(invalid)
+            with self.assertRaises(ValueError):
+                publish(self.root)
+            bad = dict(body, firmware=dict(body['firmware'], exportsSha256=hashlib.sha256(invalid).hexdigest()))
+            sidecar.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                publish(self.root)
+            sidecar.write_text(json.dumps(body))
+        exports.write_bytes(original)
+        pkg = body['packages'][0]
+        invalid = [dict(body, firmware=dict(body['firmware'], sha256='1'*64)),
+                   dict(body, packages=[dict(pkg, indexSha256='0'*64)])]
+        for rules in ([['old']], [['old', 'missing']], [['chat', None]], [['old', 'chat'], ['old', None]]):
+            invalid.append(dict(body, migrations=rules))
+        for wrong in (dict(flash=0), dict(flash=45056), dict(receipt='0'*32), dict(flash=53248, metadata=8192)):
+            invalid.append(dict(body, packages=[dict(pkg, parts=[dict(part, **wrong)])]))
+        for bad in invalid:
+            sidecar.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                publish(self.root)
+            self.assertEqual(feed.read_bytes(), expected)
+        sidecar.unlink()
+        publish(self.root)
+        self.assertFalse(feed.exists())
+        self.assertTrue((self.public / 'files' / (hashlib.sha256(expected).hexdigest() + '.json')).exists())
+
+    def test_release_binary_compatibility(self):
+        path = update(self.uploads / 'stable/2026-12-01-01')
+        provider = system_binary('helper', 'chat', 'sdk=0.90')
+        binary = system_binary('chat', 'chat', 'sdk=0.104', 'sdk-min=0.90', 'sdk-max=0.105',
+                               'requires=core>=0.100', 'requires=helper>=1')
+        members = {'modules/helper.bin': provider, 'modules/chat.bin': binary}
+        upload, index = self.system_package([f'bin={name}' for name in members], members)
+        provider = dict(name='helper', version='1', kind=3, flash=4096, hot=0, data=0, metadata=4096,
+                        receipt='0'*32, sdkMin='0.90', sdkMax=None, requires=[])
+        part = dict(provider, name='chat', sdkMin='0.100', sdkMax='0.105', requires=['helper>=1'])
+        data, sidecar, feed = self.release(path, upload, index, [provider, part], [])
+        expected = feed.read_bytes()
+        for wrong in (dict(sdkMin='0.90'), dict(sdkMax='0.106'), dict(requires=[])):
+            data['packages'][0]['parts'][1] = dict(part, **wrong)
+            sidecar.write_text(json.dumps(data))
+            with self.assertRaises(ValueError):
+                publish(self.root)
+            self.assertEqual(feed.read_bytes(), expected)
+
+    def test_old_format_refused(self):
+        archive(self.uploads / 'apps/old.pkg89', 'fw89-package=1\nname=old\nversion=1\nelf=a.elf\n',
+                **{'a.elf': b'test'})
+        with self.assertRaisesRegex(ValueError, 'unsupported fw89-package'):
+            publish(self.root)
+
     def test_catalog_and_removal(self):
         path = package(self.uploads / 'apps/demo.pkg89')
         publish(self.root)
@@ -120,7 +251,7 @@ class PublishTest(unittest.TestCase):
         update(self.uploads / 'testing/2026-12-22-01', 'bbbbbbb')
         inner = package(self.uploads / 'apps/demo.pkg89')
         archive(stable.with_name(stable.stem + '_Apps.pkg89'),
-                'fw89-package=1\nname=fw89-apps\nversion=1.0\npkg=demo.pkg89\n',
+                'fw89-package=2\nname=fw89-apps\nversion=1.0\npkg=demo.pkg89\n',
                 **{'demo.pkg89': inner.read_bytes()})
         self.assertEqual(publish(self.root), (2, 1))
         release, = self.feed('sgold2-240x320/stable/history')['updates']
@@ -366,7 +497,7 @@ class PublishTest(unittest.TestCase):
         png = b'\x89PNG\r\n\x1a\nexample'
         (folder / '01.png').write_bytes(png)
         archive(apps / 'other.pkg89',
-                'fw89-package=1\nname=other\nversion=2\ntitle=Books\n'
+                'fw89-package=2\nname=other\nversion=2\ntitle=Books\n'
                 'description=Read online\nicon=27\nelf=other.elf\n',
                 **{'other.elf': b'module'})
         publish(self.root)
@@ -409,8 +540,16 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.versions('sdk=1.0'), [('chat', '2.0')])
         self.assertEqual(self.versions(), [('chat', '2.0')])
         self.assertEqual(self.request('sdk=0.85')['total'], 1)
+        future = self.request('sdk=0.85&platform=sgold')['apps'][0]
+        self.assertEqual((future['newer_sdk'], future['newer_version']), ('0.100', '2.0'))
         for q in ('sdk=', 'sdk=90', 'sdk=0.x', 'sdk=0.9&sdk=0.8'):
             self.request(q, '400 Bad Request')
+
+    def test_core_requirement_with_zero_patch(self):
+        app(self.uploads / 'apps/tools.pkg89', '1', 'sdk=0.104', 'requires=core>=0.90.0')
+        publish(self.root)
+        self.assertEqual(self.versions('sdk=0.89'), [])
+        self.assertEqual(self.request('sdk=0.90')['apps'][0]['sdk_min'], '0.90')
 
     def test_sdk_maximum_and_manifest_minimum(self):
         apps = self.uploads / 'apps'
@@ -433,7 +572,7 @@ class PublishTest(unittest.TestCase):
         inner = [app(self.root / f'{n}.pkg89', '1', f'sdk={v}', name=n, extra=extra)
                  for n, v, extra in (('one', '0.71', 'sdk-max=0.91\n'), ('two', '0.90', ''))]
         archive(self.uploads / 'apps/both.pkg89',
-                'fw89-package=1\nname=both\nversion=1\npkg=one.pkg89\npkg=two.pkg89\n',
+                'fw89-package=2\nname=both\nversion=1\npkg=one.pkg89\npkg=two.pkg89\n',
                 **{p.name: p.read_bytes() for p in inner})
         publish(self.root)
         self.assertEqual(self.versions('sdk=0.89'), [])

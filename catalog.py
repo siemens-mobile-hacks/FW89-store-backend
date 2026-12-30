@@ -4,15 +4,41 @@ import io
 import json
 import re
 import struct
+import zlib
 from pathlib import Path
 from zipfile import ZipFile
 
 from vendor import elf32
 
 
+def binary_fields(data):
+    """The module manifest in a prelinked FW89APP3 record."""
+    if len(data) < 208 or data[4:12] != b'FW89APP3':
+        raise ValueError('invalid binary header')
+    h = struct.unpack_from('<49I', data, 12)
+    if (zlib.crc32(data[4:204]) != h[48] or not 4096 <= h[13] <= h[2] <= h[1] <= 8 << 20
+            or len(data) != h[2] - 1020 + h[19]*8 or h[22] < 1280 or h[22] + h[23] > h[13]):
+        raise ValueError('invalid binary metadata')
+    at = h[22] - 1020
+    return elf32.records(data[at:at + h[23]]), h
+
+
 def module_info(z, members):
     """Use the first UI module's entry symbol, as in FW89 sdk/src/store.c."""
     for member in members:
+        if member.endswith('.bin'):
+            data = z.read(member)
+            fields, h = binary_fields(data)
+            info = dict(fields)
+            if info.get('kind') != 'ui':
+                continue
+            if h[10] < 3 and 'fw89_app_def:1' in info.get('abi', '').split(','):
+                at = h[(13, 15, 16)[h[10]]] - 1020 + h[19]*8 + h[11] + 12
+                if at + 2 <= len(data):
+                    icon = struct.unpack_from('<H', data, at)[0] & 0x3ff
+                    if icon < 100:
+                        info.setdefault('icon', icon)
+            return info
         if not member.endswith('.elf'):
             continue
         data = z.read(member)
@@ -47,29 +73,45 @@ def sdk_minimum(z, records):
     """The oldest SDK that runs every module: what a module requires of the core, otherwise the
     SDK it was built with. None if no module says."""
     versions = [v for k, v in records if k == 'sdk-min']
-    if versions:
-        return max(filter(None, versions), key=sdk_version, default=None)
+    explicit = bool(versions)
     for key, member in records:
         if key == 'pkg':
             with ZipFile(io.BytesIO(z.read(member))) as inner:
                 versions.append(sdk_minimum(inner, manifest(inner)))
-        if key != 'elf':
+        if key == 'bin':
+            fields, _ = binary_fields(z.read(member))
+        elif key == 'elf':
+            data = z.read(member)
+            section = data.startswith(b'\x7fELF') and elf32.Elf(data).section('.fw89.manifest')
+            if not section:
+                continue
+            fields = elf32.records(section.data)
+        else:
             continue
-        data = z.read(member)
-        section = data.startswith(b'\x7fELF') and elf32.Elf(data).section('.fw89.manifest')
-        if not section:
-            continue
-        fields = elf32.records(section.data)
         needs = [v[len('core>='):] for k, v in fields
                  if k == 'requires' and v.startswith('core>=')]
-        versions += needs or [v for k, v in fields if k == 'sdk']
+        # Core requirements use module versions. The SDK feed uses major.minor.
+        needs = [re.sub(r'^([0-9]+\.[0-9]+)\.0+$', r'\1', v) if '.' in v else v + '.0'
+                 for v in needs]
+        versions += needs + [v for k, v in fields if k == 'sdk-min']
+        if not needs and not explicit and not any(k == 'sdk-min' for k, _ in fields):
+            versions += [v for k, v in fields if k == 'sdk']
     return max(filter(None, versions), key=sdk_version, default=None)
 
 
 def sdk_maximum(z, records):
     """The newest SDK the package declares, or the oldest of its packages' ones."""
     versions = [v for k, v in records if k == 'sdk-max']
-    for member in [v for k, v in records if k == 'pkg' and not versions]:
+    for key, member in records:
+        if key == 'bin':
+            fields, _ = binary_fields(z.read(member))
+            versions += [v for k, v in fields if k == 'sdk-max']
+        if key == 'elf':
+            data = z.read(member)
+            section = data.startswith(b'\x7fELF') and elf32.Elf(data).section('.fw89.manifest')
+            if section:
+                versions += [v for k, v in elf32.records(section.data) if k == 'sdk-max']
+    for member in [v for k, v in records if k == 'pkg']:
         with ZipFile(io.BytesIO(z.read(member))) as inner:
             versions.append(sdk_maximum(inner, manifest(inner)))
     return min(filter(None, versions), key=sdk_version, default=None)
@@ -82,7 +124,7 @@ def manifest(z):
 def embedded(path, builds):
     with ZipFile(path) as z:
         records = manifest(z)
-        info = module_info(z, [v for k, v in records if k == 'elf'])
+        info = module_info(z, [v for k, v in records if k in ('elf', 'bin')])
         for field in ('icon', 'description', 'platforms', 'platform', 'screens'):
             values = [v for k, v in records if k == field]
             if values:
