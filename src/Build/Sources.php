@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Store\Build;
 
+use Symfony\Component\Filesystem\Path;
+
 /** Trusted repositories selected by the store maintainer. */
 final readonly class Sources
 {
@@ -26,8 +28,7 @@ final readonly class Sources
             }
             $repository = $entry->repository;
             if (str_starts_with($repository, '.')) {
-                $repository = realpath(dirname($path)."/$repository")
-                    ?: throw new \RuntimeException("Missing repository $repository");
+                $repository = Path::makeAbsolute($repository, dirname(realpath($path)));
             }
 
             return ['repository' => $repository, 'ref' => $entry->ref];

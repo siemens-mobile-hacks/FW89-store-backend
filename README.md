@@ -65,78 +65,88 @@ dependency changes. Changes in `website/` only need a publish.
 | `src/Publishing` | Firmware targets, installers, feeds, website and staged publication |
 | `config/`, `http/`, `Caddyfile` | Symfony and FrankenPHP routing and configuration |
 
+## Package sources
+
+Commit the trusted Git repositories and refs in [sources.json](sources.json).
+The `fw89` entry selects the firmware and SDK. The keys under `apps` are the IDs
+of standalone projects. Each entry has a `repository` and a `ref` (branch, tag or
+full commit hash). Pin commits for repeatable builds. To add a standalone app,
+add its source here and commit its `fw89.json`, bundled dependencies and screenshots
+to that repository. A mismatched package or manifest ID stops the build.
+
+FW89 generates `build/<platform>/packages/store.json` for each platform. It maps
+distributable filenames to manifests in the FW89 tree, including optional libraries,
+resources and pinned submodules such as Agave. The separate `packages.txt` controls
+preinstallation. Only register standalone repositories in `apps`.
+
+A project's `fw89.json` supplies its metadata, supported platforms and ordered
+screenshot paths. See the FW89 SDK guide for the format. Prepared packages,
+listing JSON and screenshot folders live together in `uploads/apps/<id>/`.
+A private `.source.json` beside each newly built archive records its SHA-256,
+FW89 commit and, for independent Git projects, the app commit. These records
+stay out of the public feed. Prebuilt archives have no inferred source revision.
+
 ## Update one app
 
-Use `store:prepare --app` to select a firmware package by ID or build a trusted
-local Git repository by path. Run these examples from the store checkout with
-PHP, Composer dependencies, the FW89 toolchain and a built sibling FW89 checkout.
-Pass `--fw89 /path/to/FW89` to select another checkout.
+Run the following from the store checkout with PHP, Composer dependencies, Git
+and the FW89 toolchain. The builder uses the cached SDK from a previous rebuild
+or a built sibling FW89 checkout. Use `--fw89 /path/to/FW89` to select a build.
 
 ```sh
-# A standalone app. Check out its desired commit first.
-php bin/console store:prepare --app ../fw89-telegram --dry-run
-php bin/console store:prepare --app ../fw89-telegram --publish
-
-# A package already built for the FW89 platforms.
+php bin/console store:prepare --app telegram --dry-run
+php bin/console store:prepare --app telegram --publish
 php bin/console store:prepare --app calculator --publish
 ```
 
-An ID selects matching packages in the available platform builds. Unknown IDs
-fail. Use a path containing a slash (for example `./myapp`) to build a repository.
-The builder clones its committed HEAD into a temporary directory, runs the FW89
-SDK's manifest build, and removes the checkout afterward. No registration or
-app-specific environment variable is needed. Use `--with-env` with one repository
-to include its local untracked `.env` during the build. Omit it by default.
-Values compiled into an app can be read from a public download.
+An external ID fetches just that project's configured ref into a fresh checkout.
+A firmware ID selects the matching packages in the built inventories. Repeat
+`--app` to select multiple apps. Unknown IDs fail. With `--publish` the selected
+downloads and catalog entries are updated while unrelated pending uploads,
+existing downloads and firmware feeds stay in place. Without it the command
+only prepares uploads. A dry run builds and compares without changing uploads
+or publishing.
 
-Repeat `--app` for multiple selections. A dry run builds and compares packages
-without writing uploads or publishing. Without `--publish`, the command stages
-changes under `uploads/apps/<app-id>/`. The directory holds every version and
-platform build together with its JSON and screenshots. With `--app --publish` it validates the selected
-packages, installs their downloads and atomically replaces the app index. Existing
-catalog entries, unrelated pending uploads and firmware feeds stay in place. This
-also works when the current index contains already published v1 downloads. Keep
-`public/` intact. A full `store:publish` still requires all uploads to be v2.
+For a local project, use `--app ./path/to/repo` to build its committed HEAD.
+Use `--with-env` only with one selected local project to include its untracked
+`.env`. Values compiled into the binary are readable from the download.
+Use `--app chat --package /path/to/chat.pkg89` for a prebuilt archive with its
+manifest and screenshots beside it.
 
-The project’s `fw89.json` supplies the ID, version, description, translations,
-platforms and screenshots. PNG paths can be an ordered list or grouped by screen
-size with an optional `all` fallback. Authors, license, categories and homepage
-are included when provided. The SDK guide documents the format. The store uses
-[listings/apps.toml](listings/apps.toml) as a fallback for older sources, library
-packages and resources. A prebuilt package can be selected with
-`--app chat --package /path/to/chat.pkg89`. Keep its manifest and screenshots
-beside it in their original project layout.
-
-**Only build trusted checkouts.** Custom build commands run with the builder's
-privileges, even during a dry run. Build untrusted sources on an isolated worker.
+**Only build trusted checkouts.** Custom commands run with the builder's privileges,
+even during a dry run. Use an isolated worker for third-party code.
 
 ## Docker builder and full rebuilds
 
-The optional builder uses the sibling FW89 project's Dockerfile for the
-cross-compiler and SDK. It requires Compose with additional build contexts and
-a trusted FW89 clone with initialized submodules. Set `FW89_PATH` and `BUILD_JOBS`
-in `.env` to override the default sibling checkout and six build jobs.
+```sh
+php bin/console store:prepare --rebuild --dry-run
+php bin/console store:prepare --rebuild
+```
+
+A full rebuild fetches the configured FW89 revision, initializes its pinned
+submodules and Osmocom sources, builds all platforms, and builds each registered
+app with that SDK. It prepares the catalog and publishes the local feeds using
+the firmware releases already in `uploads/`. See [System updates](#system-updates)
+for producing and staging new firmware releases. Use `--out /path/to/apps` to
+prepare a separate upload tree without publishing. Without `--rebuild` or an
+app selection, the command prepares only the existing FW89 inventories.
+
+Keep `.build/docker/` for incremental builds and logs. To override the FW89 Git
+ref or repository for a rebuild use `--ref` or `--fw89`. To use local repositories
+for all projects, copy `sources.json` to `.build/local.json`, change the repository
+URLs to absolute paths or paths beginning with `./` or `../` relative to the file,
+and pass `--sources .build/local.json`. Initialize the submodules of local mirrors
+first. Use paths visible inside the container when running Docker.
+
+The optional Compose builder uses the sibling FW89 Dockerfile for the toolchain.
+Set `FW89_PATH` and `BUILD_JOBS` in `.env` to override the build context and six
+build jobs. Compose must support additional build contexts.
 
 ```sh
 mkdir -p .build uploads public
 docker compose -f compose.builder.yml build builder
-docker compose -f compose.builder.yml run --rm builder --rebuild --dry-run
 docker compose -f compose.builder.yml run --rm builder --rebuild
+docker compose -f compose.builder.yml run --rm builder --app telegram --publish
 ```
-
-`--rebuild` explicitly rebuilds all platforms from FW89's `main` (override with
-`--ref`) and publishes changes. Keep `.build/docker/` for incremental builds
-and per-platform logs. External repositories are never added implicitly. To
-update one app with that cached SDK, mount just its repository for the run.
-
-```sh
-docker compose -f compose.builder.yml run --rm \
-  -v "$PWD/../fw89-telegram:/source/app:ro" builder \
-  --fw89 /app/.build/docker/FW89 --app /source/app --publish
-```
-
-Use `--fw89 /source/FW89` for an existing built checkout. Use container paths
-for the optional staging directory `--out` and repeatable `--package` inputs.
 
 Only apps whose contents or listing changed are written. ZIP dates don't count, and neither
 does the SDK version alone, as older builds run on newer firmware. The files are named

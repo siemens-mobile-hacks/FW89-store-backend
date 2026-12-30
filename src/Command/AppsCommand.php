@@ -66,6 +66,9 @@ final class AppsCommand extends Command
             if ($selected && !in_array($name, $names, true)) {
                 throw new \RuntimeException("Unselected package $name. Add --app $name");
             }
+            if (isset($packages[$name])) {
+                throw new \RuntimeException("Duplicate package $name");
+            }
             $packages[$name] = $path;
         }
         foreach ($sources->apps as $id => $source) {

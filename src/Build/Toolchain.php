@@ -111,7 +111,7 @@ final readonly class Toolchain
             }
         }
 
-        $osmocom = "build/osmocom-src";
+        $osmocom = 'build/osmocom-src';
         if (is_dir("$source/$osmocom") && !is_dir("$tree/$osmocom")) {
             $fs->mirror("$source/$osmocom", "$tree/$osmocom");
         }

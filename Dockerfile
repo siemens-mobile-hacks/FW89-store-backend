@@ -27,6 +27,7 @@ CMD ["store:publish"]
 
 FROM cli AS test
 USER root
+RUN apt-get update && apt-get install -y --no-install-recommends git && rm -r /var/lib/apt/lists/*
 RUN composer install --prefer-dist --no-interaction
 COPY tests/ tests/
 COPY Caddyfile ./
