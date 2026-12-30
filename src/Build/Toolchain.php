@@ -144,26 +144,26 @@ final readonly class Toolchain
         } while ($jobs);
     }
 
-    public function telegram(string $source, string $fw89): string
+    public function app(string $source, string $fw89, string $tree, bool $withEnv): string
     {
-        $env = "$source/.env";
-        if (
-            !is_file($env)
-            || !preg_match('/^TG_API_ID *:?= *\d+/m', file_get_contents($env))
-            || !preg_match('/^TG_API_HASH *:?= *\S+/m', file_get_contents($env))
-        ) {
-            throw new \RuntimeException("$env needs TG_API_ID and TG_API_HASH, or use --no-telegram");
+        $fs = new Filesystem();
+        $fs->mkdir(dirname($tree), 0700);
+        self::run($this->cache, ['git', 'clone', '--quiet', '--no-local', '--depth=1', '--', $source, $tree]);
+        $project = Project::read($tree);
+        if ($withEnv) {
+            if (!is_file("$source/.env") || file_exists("$tree/.env") || is_link("$tree/.env")) {
+                throw new \RuntimeException('--with-env requires an untracked .env in the source checkout');
+            }
+            $fs->copy("$source/.env", "$tree/.env");
         }
-        $tree = "$this->cache/telegram";
-        new Filesystem()->remove($tree);
-        self::run($this->cache, ['git', 'clone', '--quiet', '--no-hardlinks', $source, $tree]);
-        copy($env, "$tree/.env");
         try {
-            self::run($tree, ['make', '-s', '-j'.$this->jobs, "FW89=$fw89"]);
+            self::run($tree, [...self::tool("$fw89/tools/sdk/fw89pkg"), 'build', '.']);
         } finally {
-            unlink("$tree/.env");
+            if ($withEnv) {
+                $fs->remove("$tree/.env");
+            }
         }
 
-        return "$tree/telegram.pkg89";
+        return "$tree/$project->name.pkg89";
     }
 }

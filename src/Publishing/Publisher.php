@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Store\Publishing;
 
+use Store\Catalog\Search;
 use Store\Platform;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
@@ -12,7 +13,7 @@ final class Publisher
 {
     public const CHANNELS = ['stable', 'testing'];
 
-    public function publish(string $root): array
+    public function publish(string $root, ?array $selected = null): array
     {
         $uploads = "$root/uploads";
         $public = "$root/public";
@@ -38,14 +39,45 @@ final class Publisher
         $work = "$public/.stage-".bin2hex(random_bytes(8));
         $fs->mkdir($work, 0700);
         try {
-            $counts = $this->build($uploads, $work);
-            $this->install($work, $public, $fs);
+            $counts = $selected === null
+                ? $this->build($uploads, $work)
+                : [0, $this->updateApps("$public/v1/apps.json", $uploads, $work, $selected)];
+            $this->install($work, $public, $fs, $selected !== null);
 
             return $counts;
         } finally {
             $fs->remove($work);
             fclose($lock);
         }
+    }
+
+    /** Carry forward already published entries without republishing other uploads or firmware. */
+    private function updateApps(string $index, string $uploads, string $work, array $selected): int
+    {
+        $apps = [];
+        if (is_file($index)) {
+            $feed = json_decode(file_get_contents($index), flags: JSON_THROW_ON_ERROR);
+            if (($feed->schema ?? null) !== 1 || !is_array($feed->apps ?? null)) {
+                throw new \RuntimeException("Invalid current catalog $index");
+            }
+            // Keep nested JSON objects such as empty translation maps intact.
+            $apps = array_map(fn (object $app) => (array) $app, $feed->apps);
+        }
+        foreach (new Scanner($uploads, $work)->scan('apps', $selected) as $entry) {
+            $key = array_find_key($apps, fn ($old) => $old['name'] === $entry['name']
+                && $old['version'] === $entry['version']
+                && $old['platforms'] === $entry['platforms']
+                && $old['sdk_min'] === $entry['sdk_min']);
+            if ($key !== null && $apps[$key]['sha256'] !== $entry['sha256']) {
+                throw new \RuntimeException('Published package contents changed. Increase the application version');
+            }
+            $apps[$key ?? count($apps)] = $entry;
+        }
+        usort($apps, Search::byTitle(...));
+        mkdir("$work/v1");
+        $this->feed("$work/v1/apps.json", ['apps' => $apps, 'platforms' => array_keys(Platform::MODELS)]);
+
+        return count($apps);
     }
 
     private function build(string $uploads, string $work): array
@@ -112,7 +144,7 @@ final class Publisher
         );
     }
 
-    private function install(string $work, string $public, Filesystem $fs): void
+    private function install(string $work, string $public, Filesystem $fs, bool $appsOnly): void
     {
         // Same-filesystem renames. Make downloads available before any reference to them.
         $fs->chmod([$public, "$public/files"], 0755);
@@ -127,6 +159,13 @@ final class Publisher
             }
             chmod($file->getPathname(), 0644);
             rename($file->getPathname(), $target);
+        }
+        if ($appsOnly) {
+            $fs->mkdir("$public/v1");
+            chmod("$work/v1/apps.json", 0644);
+            rename("$work/v1/apps.json", "$public/v1/apps.json");
+
+            return;
         }
         foreach (Platform::MODELS as $platform => $phones) {
             foreach (self::CHANNELS as $channel) {

@@ -9,6 +9,121 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 final class PrepareTest extends StoreTestCase
 {
+    public function testSelectedFirmwareAppSkipsOtherPackagesAndUsesManifest(): void
+    {
+        $platform = 'sgold2-240x320';
+        $built = "$this->root/build/$platform/packages";
+        $this->app("$built/chat.pkg89");
+        file_put_contents("$built/packages.txt", "missing.elf\nchat.pkg89\n");
+        mkdir("$this->root/apps/chat", 0700, true);
+        file_put_contents("$this->root/apps/chat/fw89.json", json_encode([
+            'schema' => 1, 'name' => 'chat', 'version' => '1',
+            'title' => ['en' => 'Chat', 'ru' => 'Чат'],
+            'description' => ['en' => 'Chats', 'ru' => 'Чаты'],
+            'license' => 'MIT', 'authors' => [['name' => 'Alice']],
+            'categories' => ['Social'], 'homepage' => 'https://example.org/',
+            'screenshots' => ['240x320' => ['large.png'], '132x176' => ['small.png']],
+        ]));
+        file_put_contents("$this->root/large.png", "\x89PNG\r\n\x1a\nlarge");
+        $out = "$this->uploads/apps";
+        mkdir($out, 0700, true);
+        file_put_contents("$out/other.json", 'unchanged');
+        $tools = new PrepareApps($this->root, new BufferedOutput());
+        self::assertSame(1, $tools->update($this->root, [], $out, true, ['chat']));
+        self::assertCount(0, glob("$out/*.pkg89"));
+        self::assertSame(1, $tools->update($this->root, [], $out, false, ['chat']));
+        self::assertSame(0, $tools->update($this->root, [], $out, false, ['chat']));
+        self::assertSame('unchanged', file_get_contents("$out/other.json"));
+        self::assertSame([0, 1], $this->publish());
+        $entry = $this->feed('apps')['apps'][0];
+        self::assertSame([$platform], $entry['platforms']);
+        self::assertSame('Чат', $entry['translations']['ru']['title']);
+        self::assertSame('MIT', $entry['license']);
+        self::assertSame('Alice', $entry['authors'][0]['name']);
+        self::assertSame(['Social'], $entry['categories']);
+        self::assertSame('https://example.org/', $entry['homepage']);
+        self::assertSame("\x89PNG\r\n\x1a\nlarge", file_get_contents($this->public.$entry['screenshots'][0]));
+    }
+
+    public function testMissingSelectionFailsBeforeWriting(): void
+    {
+        $built = "$this->root/build/sgold2-240x320/packages";
+        $this->app("$built/chat.pkg89");
+        file_put_contents("$built/packages.txt", "chat.pkg89\n");
+        $tools = new PrepareApps($this->root, new BufferedOutput());
+        try {
+            $tools->update($this->root, [], "$this->uploads/apps", false, ['chat', 'typo']);
+            self::fail('Accepted an unknown app');
+        } catch (\RuntimeException $e) {
+            self::assertStringContainsString('typo', $e->getMessage());
+        }
+        self::assertDirectoryDoesNotExist("$this->uploads/apps");
+    }
+
+    public function testStandaloneAppNeedsNoFirmwarePackageList(): void
+    {
+        $path = "$this->root/repo/chat.pkg89";
+        $this->app($path);
+        $manifest = [
+            'schema' => 1, 'name' => 'chat', 'version' => '1', 'title' => 'Chat',
+            'platforms' => ['sgold2-132x176'], 'description' => 'Only this app',
+        ];
+        $save = fn ($fields) => file_put_contents("$this->root/repo/fw89.json", json_encode($fields + $manifest));
+        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $run = fn () => $tools->update($this->root, [$path], "$this->uploads/apps", false, []);
+        $save([]);
+        self::assertSame(1, $run());
+        self::assertSame(0, $run());
+        self::assertSame([0, 1], $this->publish());
+        $entry = $this->feed('apps')['apps'][0];
+        self::assertSame(['sgold2-132x176'], $entry['platforms']);
+        self::assertSame('Only this app', $entry['description']);
+        file_put_contents("$this->root/outside.png", "\x89PNG\r\n\x1a\n");
+        foreach ([
+            'identity' => ['version' => '2'],
+            'Invalid screenshot' => ['screenshots' => ['../outside.png']],
+            'Invalid project' => ['schema' => 2],
+        ] as $message => $fields) {
+            $save($fields);
+            try {
+                $run();
+                self::fail('Accepted invalid project metadata');
+            } catch (\RuntimeException $e) {
+                self::assertStringContainsString($message, $e->getMessage());
+            }
+        }
+    }
+
+    public function testTargetedPublishRetainsOldCatalogAndFirmwareWithoutRescanning(): void
+    {
+        $platform = 'sgold2-240x320';
+        $out = "$this->uploads/apps";
+        $old = "$out/chat-1-$platform-sdk0.90.pkg89";
+        $this->app($old, '1', '0.90', "platforms=$platform\n");
+        $this->publish();
+        $previous = $this->feed('apps')['apps'][0];
+        // Old uploads cannot be ingested by the v2 publisher. The previous download remains public.
+        $this->zip($old, ['manifest' => "fw89-package=1\nname=chat\nversion=1\n"]);
+        $plan = "$this->public/v1/$platform/stable/release.json";
+        file_put_contents($plan, 'keep');
+        file_put_contents("$this->uploads/stable/pending.upd89", 'not ready');
+        $built = "$this->root/build/$platform/packages";
+        $this->app("$built/chat.pkg89", '1', '0.104');
+        file_put_contents("$built/packages.txt", "chat.pkg89\n");
+        file_put_contents("$this->root/apps.toml", "[chat]\nen=\"New\"\nru=\"Новый\"\nru_title=\"Чат\"\n");
+        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $run = fn () => $tools->update($this->root, [], $out, false, ['chat']);
+        self::assertSame(1, $run());
+        self::assertSame(0, $run());
+        $publisher = new \Store\Publishing\Publisher();
+        self::assertSame([0, 2], $publisher->publish($this->root, $tools->prepared));
+        self::assertSame([0, 2], $publisher->publish($this->root, $tools->prepared));
+        self::assertSame('keep', file_get_contents($plan));
+        self::assertContains($previous, $this->feed('apps')['apps']);
+        self::assertFileExists($this->public.$previous['url']);
+        $this->refused('unsupported fw89-package');
+    }
+
     public function testPreparationAndVersionHistory(): void
     {
         $platform = 'sgold2-240x320';

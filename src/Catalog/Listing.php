@@ -19,6 +19,10 @@ final class Listing
         }
         $fields = $package->fields;
         $low = $fields['sdk-min'] ?? [];
+        // Prelinked modules need the v2 installer, even if every API they call is older.
+        if (isset($fields['bin'])) {
+            $low[] = '0.104';
+        }
         $high = $fields['sdk-max'] ?? [];
         $info = [];
         foreach ($fields['pkg'] ?? [] as $member) {
@@ -125,8 +129,33 @@ final class Listing
     private static function override(array $info, string $json): array
     {
         $data = json_decode($json, flags: JSON_THROW_ON_ERROR);
-        if (!is_object($data) || array_diff_key((array) $data, $info)) {
-            throw new \RuntimeException('Expected only '.implode(', ', array_keys($info)));
+        $allowed = $info;
+        if (isset($info['translations'])) {
+            $allowed += array_fill_keys(['authors', 'license', 'categories', 'homepage'], true);
+        }
+        if (!is_object($data) || array_diff_key((array) $data, $allowed)) {
+            throw new \RuntimeException('Expected only '.implode(', ', array_keys($allowed)));
+        }
+        foreach (['license', 'homepage'] as $key) {
+            if (property_exists($data, $key) && !is_string($data->$key)) {
+                throw new \RuntimeException("Invalid $key");
+            }
+        }
+        if (property_exists($data, 'categories') && (!is_array($data->categories)
+            || array_any($data->categories, fn ($value) => !is_string($value)))) {
+            throw new \RuntimeException('Invalid categories');
+        }
+        if (property_exists($data, 'authors')) {
+            if (!is_array($data->authors)) {
+                throw new \RuntimeException('Invalid authors');
+            }
+            foreach ($data->authors as $author) {
+                if (!is_object($author) || !isset($author->name)
+                    || array_diff(array_keys((array) $author), ['name', 'email', 'homepage'])
+                    || array_any((array) $author, fn ($value) => !is_string($value) || mb_trim($value) === '')) {
+                    throw new \RuntimeException('Invalid author');
+                }
+            }
         }
 
         return array_replace($info, (array) $data);

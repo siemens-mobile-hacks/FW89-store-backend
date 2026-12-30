@@ -24,9 +24,10 @@ curl -fsS 'http://127.0.0.1:8089/v1/apps?platform=sgold2-240x320&sdk=0.103'
 
 Open [the website](http://127.0.0.1:8089/) or [the catalog](http://127.0.0.1:8089/v1/apps).
 A new checkout starts with empty feeds. Only phone logs are uploaded over HTTP.
-The publisher requires v2 packages, including firmware bundles. For an existing
+Full publication requires v2 packages, including firmware bundles. For an existing
 store with v1 uploads, keep the generated public directory and rebuild or
-withdraw the obsolete inputs before publishing. Validation failures preserve
+withdraw obsolete inputs before full publication. For single updates, see
+[Update one app](#update-one-app). Validation failures preserve
 the existing feeds.
 
 Set `STORE_PORT` in `.env` to change the port. Stop the stack with
@@ -62,15 +63,56 @@ dependency changes. Changes in `website/` only need a publish.
 | `src/Publishing` | Firmware targets, installers, feeds, website and staged publication |
 | `config/`, `http/`, `Caddyfile`, `default.conf` | Symfony, FrankenPHP and nginx configuration |
 
-## Update FW89's own apps
+## Update one app
+
+Use `store:prepare --app` to select a firmware package by ID or build a trusted
+local Git repository by path. Run these examples from the store checkout with
+PHP, Composer dependencies, the FW89 toolchain and a built sibling FW89 checkout.
+Pass `--fw89 /path/to/FW89` to select another checkout.
+
+```sh
+# A standalone app. Check out its desired commit first.
+php bin/console store:prepare --app ../fw89-telegram --dry-run
+php bin/console store:prepare --app ../fw89-telegram --publish
+
+# A package already built for the FW89 platforms.
+php bin/console store:prepare --app calculator --publish
+```
+
+An ID selects matching packages in the available platform builds. Unknown IDs
+fail. Use a path containing a slash (for example `./myapp`) to build a repository.
+The builder clones its committed HEAD into a temporary directory, runs the FW89
+SDK's manifest build, and removes the checkout afterward. No registration or
+app-specific environment variable is needed. Use `--with-env` with one repository
+to include its local untracked `.env` during the build. Omit it by default.
+Values compiled into an app can be read from a public download.
+
+Repeat `--app` for multiple selections. A dry run builds and compares packages
+without writing uploads or publishing. Without `--publish`, the command stages
+changes under `uploads/apps/`. With `--app --publish` it validates the selected
+packages, installs their downloads and atomically replaces the app index. Existing
+catalog entries, unrelated pending uploads and firmware feeds stay in place. This
+also works when the current index contains already published v1 downloads. Keep
+`public/` intact. A full `store:publish` still requires all uploads to be v2.
+
+The project’s `fw89.json` supplies the ID, version, description, translations,
+platforms and screenshots. PNG paths can be an ordered list or grouped by screen
+size with an optional `all` fallback. Authors, license, categories and homepage
+are included when provided. The SDK guide documents the format. The store uses
+[listings/apps.toml](listings/apps.toml) as a fallback for older sources, library
+packages and resources. A prebuilt package can be selected with
+`--app chat --package /path/to/chat.pkg89`. Keep its manifest and screenshots
+beside it in their original project layout.
+
+**Only build trusted checkouts.** Custom build commands run with the builder's
+privileges, even during a dry run. Build untrusted sources on an isolated worker.
+
+## Docker builder and full rebuilds
 
 The optional builder uses the sibling FW89 project's Dockerfile for the
-cross-compiler and SDK. It requires Compose with additional build contexts,
-a trusted `../FW89` clone with its submodules initialized, and optionally
-`../fw89-telegram`. Set `FW89_PATH`, `TELEGRAM_PATH` and `BUILD_JOBS` in
-`.env` to override the paths or the default six build jobs. The source mounts
-are read-only. Use `--no-telegram` to skip Telegram. Its default build embeds
-the API ID and hash from `../fw89-telegram/.env` in the publicly readable package.
+cross-compiler and SDK. It requires Compose with additional build contexts and
+a trusted FW89 clone with initialized submodules. Set `FW89_PATH` and `BUILD_JOBS`
+in `.env` to override the default sibling checkout and six build jobs.
 
 ```sh
 mkdir -p .build uploads public
@@ -79,14 +121,19 @@ docker compose -f compose.builder.yml run --rm builder --rebuild --dry-run
 docker compose -f compose.builder.yml run --rm builder --rebuild
 ```
 
-The rebuild uses commits from FW89's `main` branch (override with `--ref`) and
-Telegram's current commit. Keep `.build/docker/` for incremental builds and
-per-platform logs. A dry run builds the apps and reports changes without
-writing uploads or publishing. To prepare an already built checkout, run
-`docker compose -f compose.builder.yml run --rm builder --fw89 /source/FW89`.
-This writes to `uploads/apps/` and leaves publication to the CLI. Use container
-paths for `--out` and repeatable `--package` options. For example, mount extra
-packages with `run --rm -v "$PWD/extra:/extra:ro" builder --package /extra/chat.pkg89`.
+`--rebuild` explicitly rebuilds all platforms from FW89's `main` (override with
+`--ref`) and publishes changes. Keep `.build/docker/` for incremental builds
+and per-platform logs. External repositories are never added implicitly. To
+update one app with that cached SDK, mount just its repository for the run.
+
+```sh
+docker compose -f compose.builder.yml run --rm \
+  -v "$PWD/../fw89-telegram:/source/app:ro" builder \
+  --fw89 /app/.build/docker/FW89 --app /source/app --publish
+```
+
+Use `--fw89 /source/FW89` for an existing built checkout. Use container paths
+for the optional staging directory `--out` and repeatable `--package` inputs.
 
 Only apps whose contents or listing changed are written. ZIP dates don't count, and neither
 does the SDK version alone, as older builds run on newer firmware. The files are named
@@ -99,16 +146,6 @@ does the SDK version alone, as older builds run on newer firmware. The files are
 - **A version raised without any other change** is not published. The script names the app
   and the older version stays.
 - **An app that is no longer built** stays and is named at the end. Withdraw it by hand.
-
-**A new app** needs an entry in [listings/apps.toml](listings/apps.toml) with its descriptions,
-Russian title and screenshots. Until it has one, the script stops and names it. There is
-nothing else to add for one of FW89's default packages. One that FW89 builds but doesn't
-preinstall is reported as left out: add it in `src/Build/PrepareApps.php`. For an app from
-another repository, build it and pass it with `--package FILE`.
-Agave, FFmpeg and Telegram are left out for SGOLD: a running SGOLD phone doesn't have the
-memory to install the first two, which come with the firmware's install files, and Telegram was
-never tried there. Firmware releases are not touched. Their files come from
-the FW89 flasher kit.
 
 ## Prepare, publish and withdraw an app
 
@@ -401,7 +438,8 @@ Older packages containing a root `catalog.json` keep their original precedence
 over the manifest. A same-stem JSON file beside the package overrides individual
 fields on the server. Both JSON inputs accept `description`, numeric `icon`,
 `platforms` and `screens` arrays, and `sdk_min` and `sdk_max` strings or null.
-The server's file also accepts `translations`, which answers to `lang=ru`.
+The server's file also accepts `translations` for `lang=ru`, as well as `authors`,
+`license`, `homepage` and `categories`.
 
 Screenshots stay outside the archive. Add numbered PNGs in a matching
 directory. The publisher sorts them by filename.

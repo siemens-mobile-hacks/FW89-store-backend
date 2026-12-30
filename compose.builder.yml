@@ -17,7 +17,6 @@ services:
       TERM: dumb
     volumes:
       - ${FW89_PATH:-../FW89}:/source/FW89:ro
-      - ${TELEGRAM_PATH:-../fw89-telegram}:/source/telegram:ro
       - ./.build:/app/.build
       - ./uploads:/app/uploads
       - ./public:/app/public

@@ -12,8 +12,10 @@ use Store\Version;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Filesystem\Filesystem;
 
-final readonly class PrepareApps
+final class PrepareApps
 {
+    public private(set) array $prepared = [];
+
     private const BOARDS = [
         'sgold2-240x320' => ['el71', '240x320'],
         'sgold2-132x176' => ['s75', '132x176'],
@@ -27,49 +29,63 @@ final readonly class PrepareApps
     ) {
     }
 
-    public function update(string $fw89, array $extra, string $out, bool $dryRun): int
+    /** A null selection means the complete firmware set. Explicit packages take precedence. */
+    public function update(string $fw89, array $extra, string $out, bool $dryRun, ?array $only = null): int
     {
         $fs = new Filesystem();
-        $listings = Toml::decode(file_get_contents("$this->listings/apps.toml"), asArray: true);
+        $this->prepared = [];
+        $listings = null;
         $changed = $same = 0;
         $work = sys_get_temp_dir().'/prepare-'.bin2hex(random_bytes(8));
         $fs->mkdir($work, 0700);
         try {
-            foreach ($this->boards as $platform => $board) {
-                $built = "$fw89/build/$platform/packages";
-                $names = preg_split('/\s+/', file_get_contents("$built/packages.txt"), -1, PREG_SPLIT_NO_EMPTY);
-                if ($platform === 'sgold') {
-                    array_push($names, 'cjkfont.so', 'ffmpeg-extra.pkg89', 'ssh.pkg89');
-                }
-                $sources = array_unique([...array_map(fn ($name) => "$built/$name", $names), ...$extra]);
-                sort($sources);
-                $others = array_diff(glob("$built/*.{elf,so,pkg89}", GLOB_BRACE), $sources);
-                if ($others) {
-                    $this->output->writeln(
-                        "$platform: built but left out: ".implode(', ', array_map('basename', $others)),
-                    );
-                }
+            foreach ($this->sources($fw89, $extra, $only) as $platform => $sources) {
+                $board = $this->boards[$platform];
                 $offered = [];
-                foreach ($sources as $source) {
-                    $stem = pathinfo($source, PATHINFO_FILENAME);
-                    $listing =
-                        $listings[$stem] ??
-                        throw new \RuntimeException("No listing in listings/apps.toml for $source");
-                    if (in_array($platform, $listing['not_on'] ?? [], true)) {
-                        continue;
+                foreach ($sources as $stem => $source) {
+                    $project = Project::find($fw89, $source, (string) $stem);
+                    if ($project) {
+                        if (!$project->supports($platform)) {
+                            continue;
+                        }
+                    } else {
+                        $listings ??= Toml::decode(file_get_contents("$this->listings/apps.toml"), asArray: true);
+                        $listing = $listings[$stem] ??
+                            throw new \RuntimeException("No listing in fw89.json or listings/apps.toml for $source");
+                        if (in_array($platform, $listing['not_on'] ?? [], true)) {
+                            continue;
+                        }
                     }
                     $path = Toolchain::pack($fw89, $source, $work);
                     $package = new Archive($path);
                     $app = $package->package();
+                    if ($app['name'] !== (string) $stem) {
+                        throw new \RuntimeException("Expected package $stem in $source");
+                    }
                     $offered[] = $app['name'];
-                    $shots = $this->screenshots($listing['screenshots'] ?? [], $board, $fw89);
-                    $change = $this->prepare($package, $path, $app, $platform, $listing, $shots, $out, $dryRun);
+                    if ($project) {
+                        [$data, $shots] = $project->listing($app, $board[1]);
+                    } else {
+                        $data = [
+                            'description' => $listing['en'],
+                            'translations' => ['ru' => ['title' => $listing['ru_title'], 'description' => $listing['ru']]],
+                        ];
+                        if (isset($listing['icon'])) {
+                            $data['icon'] = $listing['icon'];
+                        }
+                        $shots = $this->screenshots($listing['screenshots'] ?? [], $board, $fw89);
+                    }
+                    $data['platforms'] = [$platform];
+                    $change = $this->prepare($package, $path, $app, $platform, $data, $shots, $out, $dryRun);
                     if ($change) {
                         ++$changed;
                         $this->output->writeln("$platform: $stem: $change");
                     } else {
                         ++$same;
                     }
+                }
+                if ($only !== null) {
+                    continue;
                 }
                 $gone = [];
                 foreach (glob("$out/*-$platform-sdk*.pkg89") as $path) {
@@ -94,6 +110,54 @@ final readonly class PrepareApps
         return $changed;
     }
 
+    private function sources(string $fw89, array $extra, ?array $only): array
+    {
+        $external = [];
+        foreach ($extra as $path) {
+            $name = new Archive($path)->package()['name'];
+            if (isset($external[$name])) {
+                throw new \RuntimeException("Duplicate package $name");
+            }
+            $external[$name] = $path;
+        }
+        $wanted = $only === null ? null : array_diff($only, array_keys($external));
+        $missing = $wanted ?? [];
+        $all = [];
+        foreach (array_keys($this->boards) as $platform) {
+            $sources = $external;
+            $built = "$fw89/build/$platform/packages";
+            if ($wanted !== [] && ($only === null || is_file("$built/packages.txt"))) {
+                $names = preg_split('/\s+/', file_get_contents("$built/packages.txt"), -1, PREG_SPLIT_NO_EMPTY);
+                if ($platform === 'sgold') {
+                    array_push($names, 'cjkfont.so', 'ffmpeg-extra.pkg89', 'ssh.pkg89');
+                }
+                foreach ($names as $file) {
+                    $id = pathinfo($file, PATHINFO_FILENAME);
+                    if ($wanted === null || in_array($id, $wanted, true)) {
+                        $sources[$id] ??= "$built/$file";
+                    }
+                }
+                $missing = array_diff($missing, array_keys($sources));
+                if ($only === null) {
+                    $others = array_diff(glob("$built/*.{elf,so,pkg89}", GLOB_BRACE), $sources);
+                    if ($others) {
+                        $this->output->writeln(
+                            "$platform: built but left out: ".implode(', ', array_map('basename', $others)),
+                        );
+                    }
+                }
+            }
+            ksort($sources);
+            $all[$platform] = $sources;
+        }
+        if ($missing) {
+            throw new \RuntimeException('No built firmware package for '.implode(', ', $missing)
+                .'. For a standalone app, pass --app ./path/to/repo');
+        }
+
+        return $all;
+    }
+
     private function screenshots(array $patterns, array $board, string $fw89): array
     {
         $shots = [];
@@ -115,7 +179,7 @@ final readonly class PrepareApps
         string $path,
         array $app,
         string $platform,
-        array $listing,
+        array $data,
         array $shots,
         string $out,
         bool $dryRun,
@@ -139,7 +203,7 @@ final readonly class PrepareApps
         sort($present);
         $last = end($present);
         $change = null;
-        if ($last && self::contents(new Archive($last[2])) === self::contents($package)) {
+        if ($last && !self::legacy($last[2]) && self::contents(new Archive($last[2])) === self::contents($package)) {
             $base = substr($last[2], 0, -6);
             if ($last[3] !== $version) {
                 $this->output->writeln(
@@ -159,16 +223,13 @@ final readonly class PrepareApps
                 $fs->copy($path, "$base.pkg89");
             }
         }
-        $data = [
-            'description' => $listing['en'],
-            'platforms' => [$platform],
-            'translations' => ['ru' => ['title' => $listing['ru_title'], 'description' => $listing['ru']]],
-        ];
-        if (isset($listing['icon'])) {
-            $data['icon'] = $listing['icon'];
-        }
+        $this->prepared[] = "$base.pkg89";
         $folder = "$base.screenshots";
         $old = is_file("$base.json") ? json_decode(file_get_contents("$base.json"), true) : null;
+        if (is_array($old)) {
+            ksort($old);
+        }
+        ksort($data);
         if ($old !== $data || array_map(file_get_contents(...), glob("$folder/*.png")) !== $shots) {
             $change ??= 'new listing';
             if (!$dryRun) {
@@ -190,6 +251,17 @@ final readonly class PrepareApps
         }
 
         return $change;
+    }
+
+    /** Old uploads remain available through the existing catalog. Never import them as new builds. */
+    private static function legacy(string $path): bool
+    {
+        $zip = new \ZipArchive();
+        if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
+            throw new \RuntimeException("Invalid ZIP $path");
+        }
+
+        return str_starts_with((string) $zip->getFromName('manifest', 32), "fw89-package=1\n");
     }
 
     private static function contents(Archive $archive, int $depth = 0): array

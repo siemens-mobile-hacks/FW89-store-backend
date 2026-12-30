@@ -17,15 +17,25 @@ final readonly class Scanner
     {
     }
 
-    public function scan(string $channel): array
+    public function scan(string $channel, ?array $selected = null): array
     {
         $folder = "$this->uploads/$channel";
         $packages = $updates = [];
-        $paths = Finder::create()
-            ->in($folder)
-            ->ignoreDotFiles(false)
-            ->name('/\.(pkg89|upd89)$/D')
-            ->sortByName();
+        if ($selected === null) {
+            $paths = Finder::create()
+                ->in($folder)
+                ->ignoreDotFiles(false)
+                ->name('/\.(pkg89|upd89)$/D')
+                ->sortByName();
+        } else {
+            $paths = [];
+            foreach ($selected as $path) {
+                if ($channel !== 'apps' || dirname($path) !== $folder || !str_ends_with($path, '.pkg89')) {
+                    throw new \RuntimeException("Expected an app upload in $folder");
+                }
+                $paths[] = new \SplFileInfo($path);
+            }
+        }
         foreach ($paths as $file) {
             $path = $file->getPathname();
             if (
