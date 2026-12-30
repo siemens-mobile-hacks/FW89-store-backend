@@ -26,14 +26,14 @@ final class PrepareTest extends StoreTestCase
         ]));
         file_put_contents("$this->root/large.png", "\x89PNG\r\n\x1a\nlarge");
         $out = "$this->uploads/apps";
-        mkdir($out, 0700, true);
-        file_put_contents("$out/other.json", 'unchanged');
+        mkdir("$out/other", 0700, true);
+        file_put_contents("$out/other/other.json", 'unchanged');
         $tools = new PrepareApps($this->root, new BufferedOutput());
         self::assertSame(1, $tools->update($this->root, [], $out, true, ['chat']));
-        self::assertCount(0, glob("$out/*.pkg89"));
+        self::assertDirectoryDoesNotExist("$out/chat");
         self::assertSame(1, $tools->update($this->root, [], $out, false, ['chat']));
         self::assertSame(0, $tools->update($this->root, [], $out, false, ['chat']));
-        self::assertSame('unchanged', file_get_contents("$out/other.json"));
+        self::assertSame('unchanged', file_get_contents("$out/other/other.json"));
         self::assertSame([0, 1], $this->publish());
         $entry = $this->feed('apps')['apps'][0];
         self::assertSame([$platform], $entry['platforms']);
@@ -98,7 +98,7 @@ final class PrepareTest extends StoreTestCase
     {
         $platform = 'sgold2-240x320';
         $out = "$this->uploads/apps";
-        $old = "$out/chat-1-$platform-sdk0.90.pkg89";
+        $old = "$out/chat/chat-1-$platform-sdk0.90.pkg89";
         $this->app($old, '1', '0.90', "platforms=$platform\n");
         $this->publish();
         $previous = $this->feed('apps')['apps'][0];
@@ -124,6 +124,14 @@ final class PrepareTest extends StoreTestCase
         $this->refused('unsupported fw89-package');
     }
 
+    public function testSelectedPackageMustBelongToAppDirectory(): void
+    {
+        $wrong = "$this->uploads/apps/other/chat.pkg89";
+        $this->app($wrong);
+        $this->expectExceptionMessage('App folder must match');
+        (new \Store\Publishing\Publisher())->publish($this->root, [$wrong]);
+    }
+
     public function testPreparationAndVersionHistory(): void
     {
         $platform = 'sgold2-240x320';
@@ -141,7 +149,7 @@ final class PrepareTest extends StoreTestCase
         self::assertSame(1, $run(true));
         self::assertDirectoryDoesNotExist($out);
         self::assertSame(1, $run());
-        $base = "$out/chat-1-$platform-sdk0.90";
+        $base = "$out/chat/chat-1-$platform-sdk0.90";
         $hash = hash_file('sha256', "$base.pkg89");
         self::assertSame('Чат', json_decode(file_get_contents("$base.json"))->translations->ru->title);
         $this->app($app, '1.10', '0.104');
@@ -162,7 +170,7 @@ final class PrepareTest extends StoreTestCase
         self::assertSame(1, $run());
         $this->app($app, '1.10', '0.104', '', 'c');
         self::assertSame(1, $run());
-        self::assertCount(3, glob("$out/*.pkg89"));
+        self::assertCount(3, glob("$out/chat/*.pkg89"));
         self::assertSame(0, $run());
         file_put_contents("$this->root/apps.toml", $toml."not_on=[\"$platform\"]\n");
         self::assertSame(0, $run());

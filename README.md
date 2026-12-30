@@ -89,7 +89,8 @@ Values compiled into an app can be read from a public download.
 
 Repeat `--app` for multiple selections. A dry run builds and compares packages
 without writing uploads or publishing. Without `--publish`, the command stages
-changes under `uploads/apps/`. With `--app --publish` it validates the selected
+changes under `uploads/apps/<app-id>/`. The directory holds every version and
+platform build together with its JSON and screenshots. With `--app --publish` it validates the selected
 packages, installs their downloads and atomically replaces the app index. Existing
 catalog entries, unrelated pending uploads and firmware feeds stay in place. This
 also works when the current index contains already published v1 downloads. Keep
@@ -153,7 +154,8 @@ Use a v2 release package from the FW89 SDK. Check its version, platform,
 SDK bounds and dependencies. Each package is limited to 8 MiB.
 
 ```sh
-mv calculator-1.0.pkg89 uploads/apps/
+mkdir -p uploads/apps/calculator
+mv calculator-1.0.pkg89 uploads/apps/calculator/
 docker compose -f compose.local.yml run --rm --build cli store:publish
 curl -fsS 'http://127.0.0.1:8089/v1/apps?q=calculator'
 ```
@@ -164,7 +166,7 @@ commands. Adjust the SSH account and checkout path. Stage the package outside
 
 ```sh
 scp calculator-1.0.pkg89 user@server:fw89-store-backend/
-ssh user@server 'cd fw89-store-backend && mv calculator-1.0.pkg89 uploads/apps/ && docker compose -f compose.local.yml run --rm --build cli store:publish'
+ssh user@server 'cd fw89-store-backend && mkdir -p uploads/apps/calculator && mv calculator-1.0.pkg89 uploads/apps/calculator/ && docker compose -f compose.local.yml run --rm --build cli store:publish'
 ```
 
 For an update, keep the manifest name, raise the version and use a new
@@ -175,7 +177,7 @@ sidecar JSON files and `.screenshots` directories too. To withdraw Calculator 1.
 
 ```sh
 mkdir -p withdrawn
-mv uploads/apps/calculator-1.0.pkg89 withdrawn/
+mv uploads/apps/calculator/calculator-1.0.pkg89 withdrawn/
 docker compose -f compose.local.yml run --rm --build cli store:publish
 ```
 
@@ -254,7 +256,8 @@ uploads/
   one-offs/
     bluetooth-fix.upd89
   apps/
-    documents.pkg89
+    documents/
+      documents.pkg89
 ```
 
 Use one folder per release under `stable/` or `testing/`, named
@@ -287,7 +290,7 @@ Keep each optional `_Apps.pkg89` beside its matching firmware with the same
 filename stem as produced by the FW89 kit. An orphan bundle aborts
 publication. The kit uses version 1.0 for different app bundles, so always
 use the link from the selected firmware release. Standalone packages go in
-`uploads/apps/`. Keep older packages under distinct paths to retain them.
+`uploads/apps/<app-id>/`. Keep older packages under distinct paths to retain them.
 
 ## Phone logs
 
@@ -396,7 +399,7 @@ empty.
 
 ### Versions of an app
 
-Keep an app's older packages in `uploads/apps/` under distinct names, for example
+Keep older packages under distinct names in the same app directory. For example, `uploads/apps/chat/` can hold
 `chat-1.0.pkg89` and `chat-1.1.pkg89`. Packages with the same `name` in their manifest
 are versions of one app. A phone gets the highest `version` compatible with its
 platform, screen size and SDK. If two uploads have the same version, the one with the higher minimum wins, so
@@ -445,7 +448,7 @@ Screenshots stay outside the archive. Add numbered PNGs in a matching
 directory. The publisher sorts them by filename.
 
 ```text
-uploads/apps/
+uploads/apps/chat/
   chat.pkg89
   chat.json              # optional server override
   chat.screenshots/

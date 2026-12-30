@@ -45,12 +45,14 @@ ru_title = "Камера"
 screenshots = ["test/host/ui/goldens/{b}/camera-photo.png", "test/host/ui/goldens/{b}/camera-video.png"]
 
 [cjkfont]
+screenshots = ["test/emu/{b}/goldens/files-rename.png"]
 icon = 54
 en = "Shows Chinese, Japanese and Korean text in file names, songs and messages."
 ru = "Показывает китайский, японский и корейский текст в именах файлов, песнях и сообщениях."
 ru_title = "Шрифт CJK"
 
 [codecs]
+screenshots = ["test/emu/{b}/goldens/player-now-playing.png"]
 icon = 71
 en = "Sound decoders for Music, such as Ogg Vorbis and AMR-WB. Comes with FW89. Reinstall it here if you removed it."
 ru = "Декодеры звука для «Музыки», например Ogg Vorbis и AMR-WB. Ставится вместе с FW89. Здесь его можно вернуть, если вы его удалили."
@@ -81,6 +83,7 @@ ru_title = "Что занято"
 screenshots = ["test/emu/{b}/goldens/disk_usage-drives.png", "test/emu/{b}/goldens/disk_usage-music.png"]
 
 [ffmpeg]
+screenshots = ["test/host/ui/goldens/{b}/video-info.png"]
 icon = 92
 en = "Decoders for Video: H.264, MPEG-4, H.263 and more. Comes with FW89. Reinstall it here if you removed it."
 ru = "Декодеры для «Видео»: H.264, MPEG-4, H.263 и другие. Ставится вместе с FW89. Здесь его можно вернуть, если вы его удалили."
@@ -88,6 +91,7 @@ ru_title = "Видеодекодеры FFmpeg"
 not_on = ["sgold"]
 
 [ffmpeg-extra]
+screenshots = ["test/host/ui/goldens/{b}/video-overlay.png"]
 icon = 92
 en = "More formats for Video: HEVC, Theora, VP6 and AC-3 sound. Needs the FFmpeg video decoders of the same FW89 version."
 ru = "Другие форматы для «Видео»: HEVC, Theora, VP6 и звук AC-3. Нужны видеодекодеры FFmpeg от той же версии FW89."

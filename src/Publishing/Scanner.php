@@ -30,7 +30,11 @@ final readonly class Scanner
         } else {
             $paths = [];
             foreach ($selected as $path) {
-                if ($channel !== 'apps' || dirname($path) !== $folder || !str_ends_with($path, '.pkg89')) {
+                $dir = dirname($path);
+                if (
+                    $channel !== 'apps' || dirname($dir) !== $folder || is_link($dir)
+                    || in_array(basename($dir), ['.', '..'], true) || !str_ends_with($path, '.pkg89')
+                ) {
                     throw new \RuntimeException("Expected an app upload in $folder");
                 }
                 $paths[] = new \SplFileInfo($path);
@@ -60,6 +64,9 @@ final readonly class Scanner
                 } else {
                     $packages[$path] = $archive->package() + $download;
                     if ($channel === 'apps') {
+                        if (dirname($path) !== $folder && dirname($path) !== "$folder/{$packages[$path]['name']}") {
+                            throw new \RuntimeException('App folder must match the package name');
+                        }
                         $packages[$path] += Listing::enrich($archive, $path, $this->work);
                     }
                 }

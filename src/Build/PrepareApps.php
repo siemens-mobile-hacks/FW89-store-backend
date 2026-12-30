@@ -88,7 +88,7 @@ final class PrepareApps
                     continue;
                 }
                 $gone = [];
-                foreach (glob("$out/*-$platform-sdk*.pkg89") as $path) {
+                foreach (glob("$out/*/*-$platform-sdk*.pkg89") as $path) {
                     if (
                         preg_match("/^(.+)-[0-9.]+-$platform-sdk/", basename($path), $m)
                         && !in_array($m[1], $offered, true)
@@ -187,9 +187,13 @@ final class PrepareApps
         $fs = new Filesystem();
         ['name' => $name, 'version' => $version] = $app;
         $sdk = Listing::embedded($package)['sdk_min'] ?? '0.0';
-        $base = "$out/$name-$version-$platform-sdk$sdk";
+        $dir = "$out/$name";
+        if (is_link($dir)) {
+            throw new \RuntimeException("Expected an app directory at $dir");
+        }
+        $base = "$dir/$name-$version-$platform-sdk$sdk";
         $present = [];
-        foreach (glob("$out/$name-*-$platform-sdk*.pkg89") as $file) {
+        foreach (glob("$dir/$name-*-$platform-sdk*.pkg89") as $file) {
             if (
                 preg_match(
                     '/^'.preg_quote($name, '/').'-([0-9.]+)-'.$platform.'-sdk([0-9.]+)\.pkg89$/D',
