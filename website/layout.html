@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<meta name="description" content="{{about}}">
+<meta name="theme-color" content="#081010">
+<link rel="icon" href="/static/img/snowflake-64.png">
+<link rel="alternate" hreflang="en" href="{{url_en}}">
+<link rel="alternate" hreflang="ru" href="{{url_ru}}">
+<link rel="preload" href="/static/fonts/sans-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/style.css?v={{version}}">
+<script type="application/json" id="data">{{data}}</script>
+<script src="/static/site.js?v={{version}}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">{{nav.skip}}</a>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="{{root}}/"><img src="/static/img/snowflake-64.png" alt="" width="34" height="34">FW89</a>
+  <nav aria-label="{{nav.main}}">
+    <a href="{{root}}/firmware"{{here.firmware}}>{{nav.firmware}}</a>
+    <a href="{{root}}/apps"{{here.apps}}>{{nav.apps}}</a>
+    <a href="{{root}}/install"{{here.install}}>{{nav.install}}</a>
+    <a href="{{root}}/logs"{{here.logs}}>{{nav.logs}}</a>
+  </nav>
+  <div class="languages" role="group" aria-label="{{nav.language}}">
+    <a href="{{url_en}}" lang="en" hreflang="en" aria-label="English"{{is.en}} data-language>EN</a>
+    <a href="{{url_ru}}" lang="ru" hreflang="ru" aria-label="Русский"{{is.ru}} data-language>RU</a>
+  </div>
+</header>
+<main id="main">
+<noscript><p class="notice">{{nav.noscript}}</p></noscript>
+{{body}}
+</main>
+<footer><span>{{foot.backup}}</span><a href="https://github.com/siemens-mobile-hacks/FW89/">{{foot.source}}</a><span>{{foot.credits}}</span></footer>
+</div>
+</body>
+</html>

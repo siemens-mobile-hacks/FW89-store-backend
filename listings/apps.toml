@@ -1,0 +1,201 @@
+# What the store says about each package of an FW89 build (prepare_apps.py).
+#   en, ru        the description
+#   ru_title      the title in Russian. FW89's own name in assets/strings/ru.toml where it has one
+#   icon          FW89_ICON_* below 100, for a package that has none of its own
+#   screenshots   reference screenshots of the FW89 tree, {b} is el71 or s75, or pictures in
+#                 listings/screenshots/, {s} is 240x320 or 132x176. A missing one is left out
+#   not_on        platforms that can't install it while FW89 runs
+
+[agave]
+en = "Web browser that works with the keypad. Pages, pictures and JavaScript all run on the phone, without a server in between."
+ru = "Браузер с управлением с клавиатуры. Страницы, картинки и JavaScript работают на самом телефоне, без промежуточного сервера."
+ru_title = "Agave Browser"
+screenshots = ["agave/{s}/01.png", "agave/{s}/02.png"]
+not_on = ["sgold"]
+
+[alarm]
+icon = 20
+en = "Alarms that ring once or on the days you choose, with a tone and snooze."
+ru = "Будильники на один раз или по выбранным дням, со своим сигналом и повтором."
+ru_title = "Будильник"
+screenshots = ["test/host/ui/goldens/{b}/alarm-list.png", "test/host/ui/goldens/{b}/alarm-edit.png"]
+
+[archives]
+en = "Opens archives and unpacks them to the phone or card."
+ru = "Открывает архивы и распаковывает их в телефон или на карту."
+ru_title = "Архиватор"
+screenshots = ["test/emu/{b}/goldens/viewer-archive.png"]
+
+[calculator]
+en = "Sums on the number keys, with memory and an extended keypad."
+ru = "Счёт на цифровых клавишах, с памятью и расширенной клавиатурой."
+ru_title = "Калькулятор"
+screenshots = ["test/emu/{b}/goldens/organizer-sum.png", "test/emu/{b}/goldens/organizer-extended.png"]
+
+[calendar]
+en = "Month view with your events, repeating events, reminders and the birthdays of your contacts."
+ru = "Месяц с вашими событиями, повторами, напоминаниями и днями рождения контактов."
+ru_title = "Календарь"
+screenshots = ["test/emu/{b}/goldens/organizer-month.png"]
+
+[camera]
+en = "Takes photos and records video, with zoom and exposure."
+ru = "Снимает фото и видео, с зумом и экспозицией."
+ru_title = "Камера"
+screenshots = ["test/host/ui/goldens/{b}/camera-photo.png", "test/host/ui/goldens/{b}/camera-video.png"]
+
+[cjkfont]
+icon = 54
+en = "Shows Chinese, Japanese and Korean text in file names, songs and messages."
+ru = "Показывает китайский, японский и корейский текст в именах файлов, песнях и сообщениях."
+ru_title = "Шрифт CJK"
+
+[codecs]
+icon = 71
+en = "Sound decoders for Music, such as Ogg Vorbis and AMR-WB. Comes with FW89. Reinstall it here if you removed it."
+ru = "Декодеры звука для «Музыки», например Ogg Vorbis и AMR-WB. Ставится вместе с FW89. Здесь его можно вернуть, если вы его удалили."
+ru_title = "Аудиокодеки"
+
+[converter]
+en = "Converts between units of length, weight, temperature and more."
+ru = "Переводит единицы длины, веса, температуры и другие."
+ru_title = "Конвертер"
+screenshots = ["test/emu/{b}/goldens/organizer-converter.png"]
+
+[countdown]
+en = "A timer that rings like an alarm. It keeps running when you leave the app."
+ru = "Таймер со звонком, как у будильника. Идёт и после выхода из приложения."
+ru_title = "Таймер"
+screenshots = ["test/emu/{b}/goldens/organizer-timer.png"]
+
+[date_calc]
+en = "Counts the days between two dates, or adds days to a date."
+ru = "Считает дни между датами или прибавляет дни к дате."
+ru_title = "Расчёт дат"
+screenshots = ["test/emu/{b}/goldens/organizer-dates.png"]
+
+[disk_usage]
+en = "Shows which folders fill the phone and the card, largest first, and deletes what you don't need."
+ru = "Показывает, какие папки занимают телефон и карту, начиная с самых больших, и удаляет ненужное."
+ru_title = "Что занято"
+screenshots = ["test/emu/{b}/goldens/disk_usage-drives.png", "test/emu/{b}/goldens/disk_usage-music.png"]
+
+[ffmpeg]
+icon = 92
+en = "Decoders for Video: H.264, MPEG-4, H.263 and more. Comes with FW89. Reinstall it here if you removed it."
+ru = "Декодеры для «Видео»: H.264, MPEG-4, H.263 и другие. Ставится вместе с FW89. Здесь его можно вернуть, если вы его удалили."
+ru_title = "Видеодекодеры FFmpeg"
+not_on = ["sgold"]
+
+[ffmpeg-extra]
+icon = 92
+en = "More formats for Video: HEVC, Theora, VP6 and AC-3 sound. Needs the FFmpeg video decoders of the same FW89 version."
+ru = "Другие форматы для «Видео»: HEVC, Theora, VP6 и звук AC-3. Нужны видеодекодеры FFmpeg от той же версии FW89."
+ru_title = "Дополнительные видеокодеки"
+
+[gallery]
+en = "The newest photos and pictures of the phone and card as thumbnails."
+ru = "Новые фото и картинки из телефона и с карты в виде миниатюр."
+ru_title = "Галерея"
+
+[icons]
+icon = 11
+en = "Icon packs for the menu, lists and status bar: Tango, Fluent Emoji, Lucide and Pixelarticons. Choose one under Settings, Appearance, Icons."
+ru = "Наборы значков для меню, списков и строки состояния: Tango, Fluent Emoji, Lucide и Pixelarticons. Выбираются в настройках внешнего вида."
+ru_title = "Наборы значков"
+screenshots = ["test/host/ui/goldens/{b}/icons-shipped.png"]
+
+[j2me]
+en = "Runs Java games and apps from .jar files."
+ru = "Запускает Java-игры и приложения из файлов .jar."
+ru_title = "Java"
+screenshots = ["test/emu/{b}/goldens/java-icons-games.png"]
+
+[music]
+en = "Player with albums, folders, a queue and an equalizer. Music keeps playing while you use other apps, and the home screen shows the current song."
+ru = "Плеер с альбомами, папками, очередью и эквалайзером. Музыка играет, пока вы пользуетесь другими приложениями, а на главном экране видно текущую песню."
+ru_title = "Музыка"
+screenshots = ["test/emu/{b}/goldens/player-now-playing.png", "test/emu/{b}/goldens/player-albums.png", "test/emu/{b}/goldens/player-equalizer.png"]
+
+[notes]
+en = "Short notes, written with T9 or letter by letter. Pin one to the home screen."
+ru = "Короткие заметки, с T9 или по буквам. Одну можно закрепить на главном экране."
+ru_title = "Заметки"
+screenshots = ["test/emu/{b}/goldens/organizer-notes.png"]
+
+[pdfviewer]
+en = "Reads PDF files as pages or as flowing text."
+ru = "Показывает PDF-файлы страницами или сплошным текстом."
+ru_title = "Просмотр PDF"
+screenshots = ["test/emu/{b}/goldens/viewer-pdf.png"]
+
+[pictures]
+en = "Opens photos, pictures and animations, with zoom and rotation."
+ru = "Открывает фото, картинки и анимации, с увеличением и поворотом."
+ru_title = "Картинки"
+screenshots = ["test/emu/{b}/goldens/pictures-photo.png"]
+
+[recorder]
+en = "Records the microphone to WAV files, also in the background. It does not record calls."
+ru = "Записывает звук с микрофона в файлы WAV, в том числе в фоне. Звонки не записывает."
+ru_title = "Диктофон"
+screenshots = ["test/emu/{b}/goldens/recorder-list.png", "test/emu/{b}/goldens/recorder-recording.png"]
+
+[screenrec]
+en = "Records the phone's screen to a video, with sound if you like."
+ru = "Записывает экран телефона в видео, при желании со звуком."
+ru_title = "Запись экрана"
+
+[ssh]
+icon = 80
+en = "Lets you log in to the phone from a computer over Bluetooth."
+ru = "Вход в телефон с компьютера через Bluetooth."
+ru_title = "SSH-сервер"
+screenshots = ["test/host/ui/goldens/{b}/bluetooth-ssh-on.png"]
+
+[stopwatch]
+en = "Stopwatch with up to 40 laps."
+ru = "Секундомер, до 40 кругов."
+ru_title = "Секундомер"
+screenshots = ["test/emu/{b}/goldens/organizer-watch.png"]
+
+[t9en]
+icon = 36
+en = "Predictive text for English."
+ru = "Предиктивный ввод для английского языка."
+ru_title = "Английский словарь T9"
+screenshots = ["test/emu/{b}/goldens/t9-good.png"]
+
+[t9ru]
+icon = 36
+en = "Predictive text for Russian."
+ru = "Предиктивный ввод для русского языка."
+ru_title = "Русский словарь T9"
+screenshots = ["test/emu/{b}/goldens/t9-phrase.png"]
+
+[telegram]
+icon = 87
+en = "Chats, groups and channels, with photos, files, polls and emoji. No secret chats or calls."
+ru = "Чаты, группы и каналы, с фото, файлами, опросами и эмодзи. Без секретных чатов и звонков."
+ru_title = "Telegram"
+screenshots = ["telegram/{s}/01.png", "telegram/{s}/02.png", "telegram/{s}/03.png"]
+# Tried on the EL71 and S75 only.
+not_on = ["sgold"]
+
+[video]
+en = "Plays videos from the phone or card."
+ru = "Показывает видео из телефона или с карты."
+ru_title = "Видео"
+screenshots = ["test/host/ui/goldens/{b}/video-landscape.png"]
+
+[viewer]
+en = "Shows any file as text or as bytes, and edits text files."
+ru = "Показывает любой файл как текст или как байты и правит текстовые файлы."
+ru_title = "Просмотр"
+screenshots = ["test/host/ui/goldens/{b}/viewer-text.png"]
+
+[world_time]
+en = "The time in up to 22 cities."
+ru = "Время в 22 городах."
+ru_title = "Часы мира"
+screenshots = ["test/host/ui/goldens/{b}/organizer-world-time.png"]

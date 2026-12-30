@@ -37,10 +37,16 @@ def available(apps, platform, sdk, screen=None):
     return [app for app in apps if id(app) in chosen]
 
 
+def listing(app, language):
+    """The entry as answered: phones never see the translations, and their answer must stay small."""
+    entry = {k: v for k, v in app.items() if k != 'translations'}
+    return entry | app.get('translations', {}).get(language, {})
+
+
 def search(query, index):
     params = parse_qs(query, keep_blank_values=True, max_num_fields=8, errors='strict')
-    if params.keys() - {'q', 'platform', 'screen', 'sdk', 'page', 'limit'} or any(len(v) != 1 for v in params.values()):
-        raise ValueError('Use q, platform, screen, sdk, page and limit at most once each')
+    if params.keys() - {'q', 'name', 'lang', 'platform', 'screen', 'sdk', 'page', 'limit'} or any(len(v) != 1 for v in params.values()):
+        raise ValueError('Use q, name, lang, platform, screen, sdk, page and limit at most once each')
     args = {k: v[0] for k, v in params.items()}
     page, limit = args.get('page', '1'), args.get('limit', '10')
     if not (page.isascii() and page.isdecimal() and 1 <= int(page) <= 1000000
@@ -56,12 +62,22 @@ def search(query, index):
     sdk = args.get('sdk')
     if sdk is not None and not re.fullmatch(r'[0-9]{1,5}\.[0-9]{1,5}', sdk):
         raise ValueError('Expected sdk as MAJOR.MINOR')
+    language = args.get('lang')
+    if language is not None and language not in ('en', 'ru'):
+        raise ValueError('Unknown language')
     term = args.get('q', '').strip().casefold()
     matches = []
     for app in available(index['apps'], platform, sdk and numbers(sdk), screen):
-        if term and not any(term in app[k].casefold() for k in ('name', 'title', 'description')):
+        if args.get('name', app['name']) != app['name']:
             continue
-        matches.append(app)
+        entry = listing(app, language)
+        # A translated title doesn't hide the original one from the search.
+        if term and not any(term in a[k].casefold() for a in (app, entry)
+                            for k in ('name', 'title', 'description')):
+            continue
+        matches.append(entry)
+    if language:
+        matches.sort(key=lambda a: a['title'].casefold())
     start = (page - 1) * limit
     return dict(schema=1, page=page, limit=limit, total=len(matches),
                 apps=matches[start:start + limit])

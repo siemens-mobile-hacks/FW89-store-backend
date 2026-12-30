@@ -1,0 +1,21 @@
+<a class="back" href="{{root}}/apps">{{app.all}}</a>
+<p class="quiet" data-state aria-live="polite">{{common.loading}}</p>
+<div data-app hidden>
+  <div class="app"><span class="icon large" data-icon></span><div><h1 data-title></h1><p class="quiet" data-version></p></div><a class="go" data-download></a></div>
+  <div class="screens" data-screens></div>
+  <div class="columns">
+    <div class="main">
+      <p class="description-full" data-description></p>
+      <h2>{{app.install}}</h2>
+      <div class="howto"><div>
+        <p data-store>{{app.on_phone}}</p>
+        <p>{{app.from_computer}}</p>
+      </div><img class="px" src="/static/img/install-ask.png" width="240" height="320" alt="{{app.ask_alt}}"></div>
+    </div>
+    <div class="side">
+      <label class="field small">{{common.phone}}<select data-phone></select></label>
+      <p></p>
+      <dl class="facts" data-facts></dl>
+    </div>
+  </div>
+</div>

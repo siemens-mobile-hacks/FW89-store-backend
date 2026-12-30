@@ -1,0 +1,13 @@
+<div class="head"><h1>{{nav.firmware}}</h1><p>{{firmware.lead}}</p></div>
+<div class="controls">
+  <label class="field small">{{common.phone}}<select data-phone></select></label>
+  <div class="chips" role="group" aria-label="{{firmware.channel}}">
+    <button type="button" class="chip" data-channel="stable">{{firmware.stable}}</button>
+    <button type="button" class="chip" data-channel="testing">{{firmware.testing}}</button>
+    <button type="button" class="chip" data-channel="one-offs">{{firmware.oneoffs}}</button>
+  </div>
+</div>
+<p class="quiet" data-about="one-offs" hidden>{{firmware.oneoffs_text}}</p>
+<div data-latest aria-live="polite"><p class="quiet">{{common.loading}}</p></div>
+<section data-older hidden><h3>{{firmware.older}}</h3><ul class="rows" data-older-list></ul></section>
+<p></p>

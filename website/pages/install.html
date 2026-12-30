@@ -1,0 +1,42 @@
+<div class="head"><h1>{{install.heading}}</h1><p>{{install.lead}}</p></div>
+<div class="notice"><p>{{install.kept}}</p>
+  <p class="small" data-if="sgold2">{{install.except_area}}</p>
+  <p class="small" data-if="cx65" hidden>{{install.except_cx65}}</p>
+  <p class="small" data-if="sk65" hidden>{{install.except_sk65}}</p></div>
+<div class="controls">
+  <label class="field small">{{common.phone}}<select data-phone></select></label>
+  <div class="chips"><span class="on">V_KLay</span><span class="soon">Web-tools flasher <small>{{install.soon}}</small></span></div>
+</div>
+<p class="notice failed" data-nothing hidden>{{install.nothing}}</p>
+<div class="columns">
+  <ol class="steps main">
+    <li><div><h2>{{install.ready}}</h2><p>{{install.ready_cable}}</p><p>{{install.ready_files}}</p>
+      <p data-if="group-b" hidden>{{install.ready_packages}}</p></div></li>
+    <li><div><h2>{{install.connect}}</h2><p>{{install.connect_start}}</p>
+      <figure><img src="/static/img/vklay-connect-{{lang}}.png" width="591" height="98" alt="{{install.connect_alt}}"><figcaption>{{install.connect_caption}}</figcaption></figure>
+      <p>{{install.connect_off}}</p></div></li>
+    <li><div><h2>{{install.backup}}</h2><p>{{install.backup_why}}</p>
+      <dl class="values"><div><dt>{{install.address}}</dt><dd>0x00000000</dd></div><div><dt>{{install.size}}</dt><dd data-flash></dd></div></dl>
+      <p>{{install.backup_read}}</p>
+      <figure><img src="/static/img/vklay-read-{{lang}}.png" width="571" height="320" alt="{{install.backup_alt}}"><figcaption>{{install.backup_caption}}</figcaption></figure></div></li>
+    <li><div><h2>{{install.write}}</h2>
+      <p data-if="one-file">{{install.write_one}}</p><p data-if="files" hidden>{{install.write_several}}</p>
+      <div data-writes></div>
+      <p>{{install.write_open}}</p>
+      <figure><img src="/static/img/vklay-write-{{lang}}.png" width="571" height="320" alt="{{install.write_alt}}"><figcaption>{{install.write_caption}}</figcaption></figure>
+      <p>{{install.write_bootcore}}</p><p data-if="files" hidden>{{install.write_stay_off}}</p></div></li>
+    <li><div><h2>{{install.start}}</h2><p>{{install.start_text}}</p><p data-if="group-b" hidden>{{install.start_packages}}</p></div></li>
+  </ol>
+  <aside class="side"><h2>{{install.files}}</h2><p class="small" data-release></p><ul class="rows" data-files></ul>
+    <h2>{{install.never}}</h2><ul><li>{{install.never_backup}}</li><li>{{install.never_unplug}}</li><li data-if="sgold" hidden>{{install.never_group}}</li></ul>
+    <p class="small" data-tried></p></aside>
+</div>
+<h2>{{trouble.heading}}</h2>
+<dl class="trouble">
+  <div><dt>{{trouble.answer}}</dt><dd><p>{{trouble.answer_skey}}</p><p>{{trouble.answer_retry}}</p></dd></div>
+  <div><dt>{{trouble.stopped}}</dt><dd><p>{{trouble.stopped_text}}</p></dd></div>
+  <div><dt>{{trouble.dead}}</dt><dd><p>{{trouble.dead_again}}</p>
+    <ul><li>{{trouble.windows}}</li><li>{{trouble.linux}}</li><li>{{trouble.macos}}</li></ul>
+    <p>{{trouble.dead_line}}</p></dd></div>
+  <div><dt>{{trouble.old}}</dt><dd><p>{{trouble.old_full}}</p><p>{{trouble.old_regions}}</p><ol data-restore></ol></dd></div>
+</dl>

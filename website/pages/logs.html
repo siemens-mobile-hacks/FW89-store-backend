@@ -1,0 +1,14 @@
+<div class="head"><h1>{{logs.heading}}</h1><p>{{logs.lead}}</p></div>
+<div class="columns">
+  <div class="main">
+    <form class="form" method="post" action="/v1/logs" enctype="multipart/form-data" data-logs novalidate>
+      <label>{{logs.what}}<span class="small">{{logs.what_hint}}</span><textarea name="description" rows="5" maxlength="2000" required></textarea></label>
+      <label>{{logs.file}}<span class="small">{{logs.file_hint}}</span><input type="file" name="logs" accept=".zip,application/zip" required></label>
+      <label class="agree"><input type="checkbox" required><span>{{logs.agree}}</span></label>
+      <button class="go">{{logs.send}}</button>
+      <p class="hint failed" role="alert" data-hint></p>
+    </form>
+    <div data-sent hidden tabindex="-1"><h2>{{logs.sent}}</h2><p>{{logs.sent_text}}</p><p class="sent" data-id></p><button type="button" class="alt" data-again>{{logs.again}}</button></div>
+  </div>
+  <div class="side"><h2>{{logs.who}}</h2><p class="quiet">{{logs.who_text}}</p><p class="quiet">{{logs.kept}}</p></div>
+</div>

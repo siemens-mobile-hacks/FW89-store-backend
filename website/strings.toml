@@ -1,0 +1,221 @@
+# The website's texts, English and Russian side by side. They are HTML, except those under [js],
+# which the script inserts as plain text with {names} filled in. <span data-name> is the chosen phone.
+# Button names of V_KLay are its own: data/Lang/Russian.h in its source. Those of FW89's store are
+# in FW89's assets/strings/*.toml, [market].
+
+[title]
+index = { en = "FW89: new firmware for old Siemens phones", ru = "FW89: новая прошивка для старых телефонов Siemens" }
+firmware = { en = "FW89 firmware", ru = "Прошивка FW89" }
+apps = { en = "FW89 apps", ru = "Приложения FW89" }
+app = { en = "FW89 app", ru = "Приложение FW89" }
+install = { en = "Install FW89 with V_KLay", ru = "Установка FW89 через V_KLay" }
+logs = { en = "Send FW89 logs", ru = "Прислать логи FW89" }
+404 = { en = "Page not found - FW89", ru = "Страница не найдена - FW89" }
+
+[about]
+index = { en = "New firmware for Siemens EL71, E71, S75, S68, C81, S65, CX65 and other phones.", ru = "Новая прошивка для Siemens EL71, E71, S75, S68, C81, S65, CX65 и других телефонов." }
+firmware = { en = "FW89 downloads: install files for a cable and updates for the phone.", ru = "Файлы FW89: установка по кабелю и обновления для телефона." }
+apps = { en = "Every app in FW89's App store.", ru = "Все приложения из магазина FW89." }
+app = { en = "An app for FW89.", ru = "Приложение для FW89." }
+install = { en = "How to install FW89 on a Siemens phone with a data cable and V_KLay.", ru = "Как установить FW89 на телефон Siemens через кабель и V_KLay." }
+logs = { en = "Send FW89's logs with a description of the problem.", ru = "Отправка логов FW89 с описанием проблемы." }
+404 = { en = "There is no such page.", ru = "Такой страницы нет." }
+
+[nav]
+skip = { en = "Skip to the content", ru = "К содержанию" }
+main = { en = "Main", ru = "Основное меню" }
+firmware = { en = "Firmware", ru = "Прошивка" }
+apps = { en = "Apps", ru = "Приложения" }
+install = { en = "Install", ru = "Установка" }
+logs = { en = "Send logs", ru = "Прислать Логи" }
+language = { en = "Language", ru = "Язык" }
+noscript = { en = "This site needs JavaScript to show the files for your phone.", ru = "Чтобы показать файлы для вашего телефона, сайту нужен JavaScript." }
+
+[foot]
+backup = { en = "FW89 replaces the phone's own firmware. Make a backup first.", ru = "FW89 заменяет родную прошивку телефона. Сначала сделайте резервную копию." }
+source = { en = "FW89 on GitHub", ru = "FW89 на GitHub" }
+credits = { en = "Fonts: Noto Sans, OFL. Icons: Phosphor, MIT.", ru = "Шрифты: Noto Sans, OFL. Значки: Phosphor, MIT." }
+
+[common]
+phone = { en = "Your phone", ru = "Ваш телефон" }
+loading = { en = "Loading…", ru = "Загрузка…" }
+
+[home]
+logo = { en = "The FW89 boot picture: a blue snowflake with a smiling, bearded face in sunglasses", ru = "Заставка FW89: голубая снежинка с улыбающимся бородатым лицом в тёмных очках" }
+heading = { en = "New firmware for old Siemens phones", ru = "Новая прошивка для старых телефонов Siemens" }
+lead = { en = "App Store, MP3, AAC, A2DP, adb and file sharing via <span class=\"nowrap\">DCA-540/140</span>, 510/110, Bluetooth, optimized J2ME, 208 MHz, customizable, no bloat, GSM from scratch (experimental).", ru = "Магазин приложений, MP3, AAC, A2DP, adb и обмен файлами через <span class=\"nowrap\">DCA-540/140</span>, 510/110, Bluetooth, оптимизированная J2ME, 208 МГц, гибкая настройка, ничего лишнего, GSM, написанный с нуля (экспериментально)." }
+once = { en = "Flash once, future updates download and install from the Internet.", ru = "Прошейте один раз: следующие обновления скачиваются и ставятся через Интернет." }
+which = { en = "Which phone do you have?", ru = "Какой у вас телефон?" }
+install = { en = "Install with a cable", ru = "Установить по кабелю" }
+files = { en = "See the files", ru = "Посмотреть файлы" }
+shot_home = { en = "Home screen", ru = "Главный экран" }
+shot_home_alt = { en = "FW89 home screen with a large clock", ru = "Главный экран FW89 с крупными часами" }
+shot_menu = { en = "Main menu", ru = "Главное меню" }
+shot_menu_alt = { en = "FW89 main menu with twelve places", ru = "Главное меню FW89 на двенадцать мест" }
+shot_music = { en = "Music. “Night Owl” by Broke For Free, <a href=\"https://creativecommons.org/licenses/by/3.0/\">CC BY 3.0</a>", ru = "Музыка. «Night Owl», Broke For Free, <a href=\"https://creativecommons.org/licenses/by/3.0/deed.ru\">CC BY 3.0</a>" }
+shot_music_alt = { en = "FW89 music player with album art, playing Night Owl by Broke For Free", ru = "Плеер FW89 с обложкой альбома: Night Owl, Broke For Free" }
+shot_telegram_alt = { en = "Telegram for FW89 with a list of chats", ru = "Telegram для FW89 со списком чатов" }
+running = { en = "Already running FW89?", ru = "Уже пользуетесь FW89?" }
+running_text = { en = "You don't need the cable again. Open App store on the phone, then System updates. Or download the update here, copy it to the memory card and open it in Files.", ru = "Кабель больше не нужен. Откройте на телефоне «Магазин», затем «Обновления». Или скачайте обновление здесь, скопируйте на карту памяти и откройте в «Файлах»." }
+running_link = { en = "Get the update file", ru = "Скачать файл обновления" }
+apps = { en = "Looking for apps?", ru = "Ищете приложения?" }
+apps_text = { en = "Everything in the phone's App store is here too, with the same versions. Search it from a real keyboard.", ru = "Здесь есть всё, что и в «Магазине» на телефоне, с теми же версиями. А искать удобнее с обычной клавиатуры." }
+apps_link = { en = "Browse the apps", ru = "Смотреть приложения" }
+
+[firmware]
+lead = { en = "Install files for a cable and update files for phones that already run FW89.", ru = "Файлы для установки по кабелю и обновления для телефонов, где уже стоит FW89." }
+channel = { en = "Channel", ru = "Канал" }
+stable = { en = "Stable", ru = "Стабильные" }
+testing = { en = "Testing", ru = "Тестовые" }
+oneoffs = { en = "One-off builds", ru = "Отдельные сборки" }
+oneoffs_text = { en = "Made to try a single fix. Install one only if you were asked to, and go back to stable afterwards.", ru = "Нужны, чтобы проверить одно исправление. Ставьте, только если вас об этом попросили, а потом вернитесь на стабильную." }
+older = { en = "Older releases", ru = "Прошлые выпуски" }
+
+[apps]
+lead = { en = "The same catalog the App store on the phone shows. Pick your phone to see only what runs on it.", ru = "Тот же каталог, что и в «Магазине» на телефоне. Выберите телефон, чтобы видеть только то, что на нём работает." }
+search = { en = "Search", ru = "Поиск" }
+placeholder = { en = "Name or description", ru = "Название или описание" }
+more = { en = "Show more", ru = "Показать ещё" }
+
+[app]
+all = { en = "All apps", ru = "Все приложения" }
+install = { en = "Install it", ru = "Как установить" }
+on_phone = { en = "<b>On the phone:</b> open App store, find the app under Browse apps and choose Install.", ru = "<b>На телефоне:</b> откройте «Магазин», найдите приложение в списке «Приложения» и выберите «Установить»." }
+from_computer = { en = "<b>From this computer:</b> download the file and copy it to the phone or its memory card. Open it in Files and choose Install. The phone asks before it installs anything.", ru = "<b>С компьютера:</b> скачайте файл и скопируйте в телефон или на карту памяти. Откройте его в «Файлах» и выберите «Установить». Перед установкой телефон спросит подтверждение." }
+ask_alt = { en = "The phone asks: Install this program?", ru = "Телефон спрашивает, установить ли программу" }
+
+[install]
+heading = { en = "Install FW89 with a cable", ru = "Установка FW89 по кабелю" }
+lead = { en = "The steps change with your phone. Read them through once before you start.", ru = "Шаги зависят от телефона. Прочитайте их целиком, прежде чем начать." }
+kept = { en = "<b>Your files are kept.</b> Only the firmware is updated. Photos, music and other files stay on the phone.", ru = "<b>Ваши файлы сохранятся.</b> Обновляется только прошивка. Фото, музыка и другие файлы останутся в телефоне." }
+except_area = { en = "Exception: if FW89 is already installed and you made its application area smaller than 16 MB in Drive sizes, enlarge it first. Otherwise this file overwrites your disk.", ru = "Исключение: если FW89 уже стоит и в меню «Размеры дисков» вы сделали область приложений меньше 16 МБ, сначала увеличьте её. Иначе этот файл затрёт ваш диск." }
+except_cx65 = { en = "Exception: a CX65 patched to have an enlarged file system keeps files where FW89 goes. Do not install FW89 on it.", ru = "Исключение: в CX65 с патчем на увеличенную файловую систему файлы лежат там, куда пишется FW89. Не ставьте FW89 на такой телефон." }
+except_sk65 = { en = "Exception: do not install FW89 on an SK65 whose flash partition table was changed.", ru = "Исключение: не ставьте FW89 на SK65 с изменённой таблицей разделов флеша." }
+soon = { en = "Instructions coming up", ru = "Инструкция скоро появится" }
+nothing = { en = "There are no install files for this phone yet. The steps below are for later.", ru = "Для этого телефона пока нет файлов установки. Шаги ниже пригодятся позже." }
+address = { en = "From Address", ru = "Адрес" }
+size = { en = "Size", ru = "Размер" }
+ready = { en = "Get ready", ru = "Подготовьтесь" }
+ready_cable = { en = "Get your DCA-510 or DCA-110 cable and perform appropriate procedures on your phone to unlock flashing.", ru = "Возьмите кабель DCA-510 или DCA-110 и выполните на телефоне процедуры, которые разблокируют прошивку." }
+ready_files = { en = "Charge the battery fully. Download the ZIP under “Your files” and unpack it. V_KLay needs the .bin files from inside. Don't rename them: V_KLay takes the address from the name.", ru = "Полностью зарядите батарею. Скачайте ZIP из списка «Ваши файлы» и распакуйте его. V_KLay нужны файлы .bin из архива. Не переименовывайте их: V_KLay берёт адрес из имени." }
+ready_packages = { en = "While the phone still runs its old firmware, copy the _Apps.pkg89 and _Java.pkg89 files to it. You will open them in Files at the end.", ru = "Пока в телефоне старая прошивка, скопируйте в него файлы _Apps.pkg89 и _Java.pkg89. В конце вы откроете их в «Файлах»." }
+connect = { en = "Connect the phone", ru = "Подключите телефон" }
+connect_start = { en = "Start V_KLay on Windows. Under “Work with”, choose <b>Phone</b>. Pick the loader for your <span data-name>phone</span>, the COM port of your cable and a speed it can manage, then open the <b>Flasher</b> tab.", ru = "Запустите V_KLay в Windows. В строке «Работать с» выберите <b>Телефоном</b>. Укажите загрузчик для <span data-name>телефона</span>, COM-порт кабеля и скорость, которую он держит, затем откройте вкладку <b>Флешер</b>." }
+connect_alt = { en = "Top of the V_KLay window with a loader, a COM port and a speed selected", ru = "Верх окна V_KLay: выбраны загрузчик, COM-порт и скорость" }
+connect_caption = { en = "Example for an S65. Pick the loader that fits your phone.", ru = "Пример для S65. Выберите загрузчик для своего телефона." }
+connect_off = { en = "Switch the phone off. The first operation connects to it: tap the red key briefly when V_KLay says “Connecting”.", ru = "Выключите телефон. Первая же операция начнёт соединение: когда V_KLay напишет «Соединение», коротко нажмите красную клавишу." }
+backup = { en = "Back up the whole phone", ru = "Сохраните весь флеш" }
+backup_why = { en = "This is the only way back to the old firmware, and it holds the calibration of this one phone.", ru = "Это единственный путь назад к старой прошивке. В копии хранится и калибровка именно этого телефона." }
+backup_read = { en = "Press <b>Read Memory</b>, then <b>Save File</b>. Keep copies in two places.", ru = "Нажмите <b>Чтение памяти</b>, затем <b>Сохранить Файл</b>. Храните копию в двух местах." }
+backup_alt = { en = "Flasher tab with From Address 0x00000000 and Size 0x04000000", ru = "Вкладка «Флешер»: адрес 0x00000000, размер 0x04000000" }
+backup_caption = { en = "Example for a phone with 64 MB.", ru = "Пример для телефона с 64 МБ." }
+write = { en = "Write FW89", ru = "Запишите FW89" }
+write_one = { en = "The .bin file from the ZIP holds everything.", ru = "В файле .bin из архива есть всё." }
+write_several = { en = "The ZIP has files for several phones. For your <span data-name>phone</span> write these three, in this order, and no others:", ru = "В архиве файлы для нескольких телефонов. Для <span data-name>телефона</span> запишите эти три, в таком порядке, и никакие другие:" }
+write_open = { en = "Press <b>Open File</b> and check that the fields match the ones above. Then press <b>Write Memory</b> and leave the cable alone until it is done.", ru = "Нажмите <b>Открыть Файл</b> и проверьте, что поля совпадают с указанными выше. Затем нажмите <b>Запись памяти</b> и не трогайте кабель до конца записи." }
+write_alt = { en = "Flasher tab after Open File, with the address, size and offset filled in", ru = "Вкладка «Флешер» после открытия файла: адрес, размер и смещение заполнены" }
+write_caption = { en = "Example with an EL71 file open. V_KLay takes the address from the file name.", ru = "Пример с открытым файлом для EL71. Адрес V_KLay берёт из имени файла." }
+write_bootcore = { en = "If V_KLay warns about BOOTCORE here, the address is wrong. Cancel and check it.", ru = "Если V_KLay здесь предупреждает о BOOTCORE, адрес неверный. Отмените запись и проверьте его." }
+write_stay_off = { en = "Do not switch the phone on between the files.", ru = "Не включайте телефон, пока не записаны все файлы." }
+start = { en = "Switch it on", ru = "Включите телефон" }
+start_text = { en = "Disconnect the cable and hold the red key. The snowflake appears. The first start takes longer than usual. Your files are still there.", ru = "Отключите кабель и держите красную клавишу. Появится снежинка. Первый запуск идёт дольше обычного. Ваши файлы на месте." }
+start_packages = { en = "Open the _Apps.pkg89 and _Java.pkg89 files in Files to install the other apps.", ru = "Откройте файлы _Apps.pkg89 и _Java.pkg89 в «Файлах», чтобы установить остальные приложения." }
+files = { en = "Your files", ru = "Ваши файлы" }
+never = { en = "Never do this", ru = "Никогда так не делайте" }
+never_backup = { en = "Never write another phone's backup. It holds that phone's IMEI and calibration.", ru = "Не записывайте копию с другого телефона. В ней чужие IMEI и калибровка." }
+never_unplug = { en = "Never unplug the cable during a write.", ru = "Не отключайте кабель во время записи." }
+never_group = { en = "Never write an “only” file whose name does not list your phone. It can erase calibration or your files.", ru = "Не записывайте файл со словом «only», если в его имени нет вашего телефона. Он может стереть калибровку или ваши файлы." }
+
+[trouble]
+heading = { en = "If something goes wrong", ru = "Если что-то пошло не так" }
+answer = { en = "The flasher gets no answer", ru = "Телефон не отвечает флешеру" }
+answer_skey = { en = "Make sure SKEY is entered in PapuaUtils and the right loader is selected.", ru = "Убедитесь, что SKEY введён в PapuaUtils и выбран правильный загрузчик." }
+answer_retry = { en = "Then check that the phone is off, connect again and tap the red key. Try a lower speed.", ru = "Затем проверьте, что телефон выключен, подключитесь снова и коротко нажмите красную клавишу. Попробуйте меньшую скорость." }
+stopped = { en = "The write stopped halfway", ru = "Запись прервалась" }
+stopped_text = { en = "Do not try to start the phone. Connect again and write the same file from the beginning.", ru = "Не пытайтесь включить телефон. Подключитесь снова и запишите тот же файл с начала." }
+dead = { en = "The phone doesn't start", ru = "Телефон не включается" }
+dead_again = { en = "Write the files again. If it still does not start, read what FW89 prints on the serial console. Close V_KLay, keep the DCA-510 or DCA-110 cable connected, start the log on the computer and then switch the phone on.", ru = "Запишите файлы ещё раз. Если не помогло, посмотрите, что FW89 пишет в последовательную консоль. Закройте V_KLay, оставьте кабель DCA-510 или DCA-110 подключённым, запустите запись лога на компьютере и включите телефон." }
+windows = { en = "<b>Windows:</b> find the COM port in Device Manager. In PuTTY choose Serial, enter the port and speed 115200. Under Session, Logging, pick “All session output” and a file, then press Open.", ru = "<b>Windows:</b> найдите COM-порт в диспетчере устройств. В PuTTY выберите Serial, укажите порт и скорость 115200. В разделе Session, Logging отметьте «All session output», выберите файл и нажмите Open." }
+linux = { en = "<b>Linux:</b> <code>sudo picocom -b 115200 --logfile fw89.log /dev/ttyUSB0</code> Press Ctrl+A, then Ctrl+X to stop.", ru = "<b>Linux:</b> <code>sudo picocom -b 115200 --logfile fw89.log /dev/ttyUSB0</code> Остановить: Ctrl+A, затем Ctrl+X." }
+macos = { en = "<b>macOS:</b> find the cable with <code>ls /dev/cu.*</code>, then run <code>screen -L /dev/cu.usbserial-XXXX 115200</code> The log is saved as screenlog.0. Press Ctrl+A, then K to stop.", ru = "<b>macOS:</b> найдите кабель командой <code>ls /dev/cu.*</code>, затем запустите <code>screen -L /dev/cu.usbserial-XXXX 115200</code> Лог сохранится в файл screenlog.0. Остановить: Ctrl+A, затем K." }
+dead_line = { en = "A working console starts with a line like <code>FW89 19c97dc board=el71</code>. Attach the file when you report the problem.", ru = "Рабочая консоль начинается со строки вида <code>FW89 19c97dc board=el71</code>. Приложите файл к сообщению о проблеме." }
+old = { en = "You want the old firmware back", ru = "Хотите вернуть старую прошивку" }
+old_full = { en = "<b>Write the fullflash back.</b> Open your own backup and write all of it at address 0. V_KLay offers to skip BOOTCORE: accept, FW89 never changes it. This also brings back the old files and settings.", ru = "<b>Записать фуллфлеш целиком.</b> Откройте свою копию и запишите её целиком с адреса 0. V_KLay предложит не писать в BOOTCORE: согласитесь, FW89 его не меняет. Вернутся и старые файлы с настройками." }
+old_regions = { en = "<b>Or write back only the same regions.</b> Open the backup and write these for the <span data-name>phone</span>, in this order. Set <b>Use From Offset</b> to the same value as <b>From Address</b>. This is enough if you have not used Erase drives.", ru = "<b>Или только те же области.</b> Откройте копию и запишите для <span data-name>телефона</span> эти области по порядку. В поле <b>Исп. со смещения</b> укажите то же значение, что и в поле <b>Адрес</b>. Этого хватит, если вы не пользовались «Стереть диски»." }
+
+[logs]
+heading = { en = "Send logs", ru = "Прислать логи" }
+lead = { en = "Something crashed or behaves oddly? The logs show us what happened. The phone can also send them itself: App store, then Upload logs.", ru = "Что-то упало или работает странно? По логам видно, что случилось. Телефон может отправить их и сам: «Магазин», затем «Отправить журналы»." }
+what = { en = "What happened?", ru = "Что случилось?" }
+what_hint = { en = "What were you doing, what did you expect, and what did the phone do instead? Add the phone's model.", ru = "Что вы делали, чего ожидали и что телефон сделал вместо этого? Укажите модель телефона." }
+file = { en = "ZIP file, up to 2 MB", ru = "ZIP-файл, до 2 МБ" }
+file_hint = { en = "Connect the phone by USB, open the <b>fw89var</b> folder and pack its <b>logs</b> folder into a ZIP.", ru = "Подключите телефон по USB, откройте папку <b>fw89var</b> и упакуйте из неё папку <b>logs</b> в ZIP." }
+agree = { en = "I understand that the logs can hold the phone's IMEI and details from the SIM card.", ru = "Я понимаю, что в логах могут быть IMEI телефона и данные SIM-карты." }
+send = { en = "Send logs", ru = "Прислать логи" }
+sent = { en = "Logs sent", ru = "Логи отправлены" }
+sent_text = { en = "Mention this name if you write to us about the problem:", ru = "Укажите это имя, если будете писать нам о проблеме:" }
+again = { en = "Send another file", ru = "Отправить ещё один файл" }
+who = { en = "Who sees them", ru = "Кто их увидит" }
+who_text = { en = "Only the people who run the store see the logs and your description. Neither has a public link.", ru = "Логи и описание видят только те, кто ведёт магазин. Публичных ссылок на них нет." }
+kept = { en = "Both are deleted after about 30 days.", ru = "И то и другое удаляется примерно через 30 дней." }
+
+[missing]
+heading = { en = "Page not found", ru = "Страница не найдена" }
+text = { en = "There is no such page.", ru = "Такой страницы нет." }
+home = { en = "Go to the start page", ru = "На главную" }
+
+[js]
+commit = { en = "Build {commit}, as About shows it on the phone", ru = "Сборка {commit}, так она указана в телефоне" }
+mb = { en = "{n} MB", ru = "{n} МБ" }
+kb = { en = "{n} KB", ru = "{n} КБ" }
+failed = { en = "The list could not be loaded. Check the connection and reload the page.", ru = "Не удалось загрузить список. Проверьте соединение и обновите страницу." }
+download = { en = "Download", ru = "Скачать" }
+download_file = { en = "Download {name}", ru = "Скачать {name}" }
+home_tried = { en = "FW89 runs on the {phone}, and has been tried on a real one.", ru = "FW89 работает на {phone} и проверена на настоящем телефоне." }
+home_untried = { en = "FW89 has a build for the {phone}, so far tested in the emulator only.", ru = "Для {phone} есть сборка FW89, но пока она проверена только в эмуляторе." }
+first_install = { en = "First install, with a cable", ru = "Первая установка, по кабелю" }
+how_to = { en = "How to write these files to the {phone}", ru = "Как записать эти файлы в {phone}" }
+update = { en = "Update, on the phone", ru = "Обновление, на телефоне" }
+update_how = { en = "Copy a file to the phone or its memory card and open it in Files. The battery must be at least 30% full.", ru = "Скопируйте файл в телефон или на карту памяти и откройте в «Файлах». Заряд батареи должен быть не меньше 30%." }
+latest_stable = { en = "{date}, latest stable for the {phone}", ru = "{date}, последняя стабильная для {phone}" }
+latest_testing = { en = "{date}, latest testing build for the {phone}", ru = "{date}, последняя тестовая для {phone}" }
+none_stable = { en = "There is no stable release for the {phone} yet.", ru = "Стабильного выпуска для {phone} пока нет." }
+none_testing = { en = "There is no testing build for the {phone} right now. New builds appear here first, before they become stable.", ru = "Сейчас нет тестовой сборки для {phone}. Новые сборки сначала появляются здесь, а потом становятся стабильными." }
+none_oneoffs = { en = "There are no one-off builds for the {phone} right now.", ru = "Сейчас нет отдельных сборок для {phone}." }
+show_files = { en = "Show files", ru = "Показать файлы" }
+file_install = { en = "Everything to write with a cable, in one ZIP", ru = "Всё для записи по кабелю, в одном ZIP" }
+file_update = { en = "Update for a phone that already runs FW89", ru = "Обновление для телефона, где уже стоит FW89" }
+file_full = { en = "FW89 and its apps in one file", ru = "FW89 и приложения одним файлом" }
+file_firmware = { en = "The firmware", ru = "Прошивка" }
+file_apps = { en = "Apps", ru = "Приложения" }
+file_start = { en = "The start. First install only, always last", ru = "Загрузчик FW89. Только при первой установке, всегда последним" }
+file_java = { en = "Java games and apps", ru = "Java-игры и приложения" }
+app_count = { en = "Apps for the {phone}: {n}", ru = "Приложений для {phone}: {n}" }
+app_nothing = { en = "No app matches. Try a shorter word.", ru = "Ничего не найдено. Попробуйте слово короче." }
+app_none = { en = "There are no apps for the {phone} yet.", ru = "Приложений для {phone} пока нет." }
+app_other_phone = { en = "The store does not offer this app for the {phone}.", ru = "В магазине нет этого приложения для {phone}." }
+app_missing = { en = "There is no such app in the store.", ru = "Такого приложения в магазине нет." }
+app_version = { en = "Version {version}, {size}", ru = "Версия {version}, {size}" }
+screenshot = { en = "{title}, screenshot {n}", ru = "{title}, снимок экрана {n}" }
+fact_phones = { en = "Phones", ru = "Телефоны" }
+fact_package = { en = "Package", ru = "Пакет" }
+fact_sdk = { en = "Needs", ru = "Требует" }
+fact_sdk_max = { en = "Up to SDK", ru = "До SDK" }
+sdk_min = { en = "FW89 with SDK {sdk} or newer", ru = "FW89 с SDK {sdk} или новее" }
+address = { en = "From Address", ru = "Адрес" }
+size = { en = "Size", ru = "Размер" }
+offset = { en = "Use From Offset", ru = "Исп. со смещения" }
+region = { en = "From Address {address}, size {size}", ru = "Адрес {address}, размер {size}" }
+release_stable = { en = "Stable release {version}, {date}", ru = "Стабильный выпуск {version}, {date}" }
+release_testing = { en = "Testing build {version}, {date}", ru = "Тестовая сборка {version}, {date}" }
+install_tried = { en = "FW89 has been tried on a real {phone}.", ru = "FW89 проверена на настоящем {phone}." }
+install_untried = { en = "On the {phone}, FW89 has been tested in the emulator only. You may be the first to try it.", ru = "Для {phone} FW89 проверена только в эмуляторе. Возможно, вы будете первым, кто её попробует." }
+logs_describe = { en = "Describe what happened first.", ru = "Сначала опишите, что случилось." }
+logs_choose = { en = "Choose the ZIP file first.", ru = "Сначала выберите ZIP-файл." }
+logs_agree = { en = "Tick the box first.", ru = "Сначала поставьте галочку." }
+logs_sending = { en = "Sending…", ru = "Отправка…" }
+logs_bad = { en = "This is not a ZIP of the logs folder. Pack the folder itself, not the files in it.", ru = "Это не ZIP с папкой logs. Упакуйте саму папку, а не файлы из неё." }
+logs_large = { en = "The ZIP is larger than 2 MB. Leave the oldest logs out.", ru = "ZIP больше 2 МБ. Уберите самые старые логи." }
+logs_often = { en = "Too many uploads in a row. Wait a minute and try again.", ru = "Слишком много отправок подряд. Подождите минуту и попробуйте снова." }
+logs_full = { en = "There is no room for more logs right now. Try again later.", ru = "Сейчас нет места для новых логов. Попробуйте позже." }
+logs_failed = { en = "The logs could not be sent. Check the connection and try again.", ru = "Не удалось отправить логи. Проверьте соединение и попробуйте снова." }

@@ -1,0 +1,8 @@
+<div class="head"><h1>{{nav.apps}}</h1><p>{{apps.lead}}</p></div>
+<form class="controls" role="search" data-search>
+  <label class="field small search">{{apps.search}}<input type="search" name="q" maxlength="100" placeholder="{{apps.placeholder}}" autocomplete="off"></label>
+  <label class="field small">{{common.phone}}<select data-phone></select></label>
+</form>
+<p class="small" aria-live="polite" data-count>{{common.loading}}</p>
+<ul class="apps" data-apps></ul>
+<p><button type="button" class="alt" data-more hidden>{{apps.more}}</button></p>

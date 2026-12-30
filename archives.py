@@ -54,13 +54,18 @@ def firmware(z, text):
     for line in fields['file']:
         offset, member = line.split(None, 1)
         parts.append((int(offset, 0), member))
+    layouts = ' '.join(fields['layout']).split()
+    # Without a Layout the file is for SGOLD2. SGOLD's small Start piece has a header of its own.
+    core = 0x840000 if layouts else 0x80000
+    if core not in dict(parts):
+        raise ValueError(f'expected a firmware part at {core:#x}')
     header_id = None
     for offset, member in sorted(parts):
         size = z.getinfo(member).file_size
         if offset < end or offset % 2 or not size:
             raise ValueError('overlapping, unaligned or empty firmware part')
         end = offset + size
-        if offset == 0x80000:
+        if offset == core:
             with z.open(member) as f:
                 header = f.read(256)
             if (len(header) < 256 or header[60:68] != b'CJKTFW89'
@@ -69,7 +74,8 @@ def firmware(z, text):
             header_id = header[84:92].rstrip(b'\0').decode('ascii')
     return dict(name=required(fields, 'name'), version=required(fields, 'version'),
                 description='\n'.join(fields['description']),
-                images=' '.join(fields['image']).replace(',', ' ').lower().split(), header_id=header_id)
+                images=' '.join(fields['image']).replace(',', ' ').lower().split(), header_id=header_id,
+                layouts=layouts)
 
 
 def metadata(path):

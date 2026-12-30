@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.13-alpine
 RUN pip install --no-cache-dir gunicorn==25.1.0
 WORKDIR /app
 COPY api.py logs.py ./

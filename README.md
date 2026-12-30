@@ -1,14 +1,16 @@
 # FW89 store backend
 
-Public firmware and app downloads for FW89 at https://fw89-store.siepatch.dev.
+Public firmware and app downloads for [FW89](https://github.com/siemens-mobile-hacks/FW89/)
+at https://fw89.siepatch.dev, as a website and as the API of the phone's App store.
 A Python 3.11+ script on the host reads the ZIP manifests, validates the uploads
-and generates files for nginx. There is no database. Phones can
+and generates files for nginx. There is no database. The website is described in
+[website/README.md](website/README.md). Phones can
 send their logs, which stay private ([Phone logs](#phone-logs)).
 
 ## Local Docker store
 
-This is an API for the FW89 App store. Start at
-[the catalog](http://127.0.0.1:8089/v1/apps). The site root returns 404.
+Open [the website](http://127.0.0.1:8089/) or
+[the catalog](http://127.0.0.1:8089/v1/apps) that the phones read.
 A new checkout has no releases. Only phone logs are uploaded over HTTP.
 Maintainers publish packages from the host filesystem.
 
@@ -33,7 +35,7 @@ Stop the local stack before switching the same checkout to production.
 
 From another computer, run `ssh -N -L 8089:127.0.0.1:8089 user@server`
 and open the local catalog link there. The phone client uses
-`https://fw89-store.siepatch.dev` and needs the HTTPS deployment below.
+`https://fw89.siepatch.dev` and needs the HTTPS deployment below.
 For manual installation, copy a compatible downloaded package to the phone,
 open it in Files and choose Install. In the phone terminal, use `packages`
 to list installed packages and `uninstall calculator.pkg89` to remove one.
@@ -55,6 +57,47 @@ sudo sh -c 'nohup dockerd --data-root=/run/fw89-docker >/run/fw89-dockerd.log 2>
 sleep 3
 sudo docker info
 ```
+
+## Update FW89's own apps
+
+```sh
+./rebuild_apps.py --dry-run   # build, and only say what would change
+./rebuild_apps.py             # build, update uploads/apps/ and publish
+```
+
+It builds every app from the `main` branch of `../FW89`, and Telegram from the last commit of
+`../fw89-telegram`, for all three platforms. The builds are in checkouts of its own under
+`.build/`, so uncommitted work never gets into the store. Telegram's package has the API ID and
+hash from `../fw89-telegram/.env` built in, so its users don't need their own. Anyone can read
+them out of the public package. The first run takes several minutes. Later ones build only what changed.
+Keep `.build/`: a build in a new checkout can put the same functions in another order, and those
+apps then count as changed once.
+
+Only apps whose contents or listing changed are written. ZIP dates don't count, and neither
+does the SDK version alone, as older builds run on newer firmware. The files are named
+`<name>-<version>-<platform>-sdk<oldest SDK>.pkg89`:
+
+- **A new version, or a changed app that needs a newer SDK,** goes beside the older file, which
+  phones with older firmware still get.
+- **A changed app with the same version and SDK** replaces its file. The script says "still
+  version 1.0" then. Phones can't tell the two apart, so raise the version in FW89 for a
+  change that users should notice.
+- **A version raised without any other change** is not published. The script names the app
+  and the older version stays.
+- **An app that is no longer built** stays and is named at the end. Withdraw it by hand.
+
+**A new app** needs an entry in [listings/apps.toml](listings/apps.toml) with its descriptions,
+Russian title and screenshots. Until it has one, the script stops and names it. There is
+nothing else to add for one of FW89's default packages. One that FW89 builds but doesn't
+preinstall is reported as left out: add it to `extra` in `prepare_apps.py`. For an app from
+another repository, build it and pass it with `--package FILE`.
+Agave, FFmpeg and Telegram are left out for SGOLD: a running SGOLD phone doesn't have the
+memory to install the first two, which come with the firmware's install files, and Telegram was
+never tried there. Firmware releases are not touched. Their files come from
+`tools/kit.py --flasher-only` in FW89.
+
+`prepare_apps.py --fw89 DIR [--package FILE]` is the same without the build and the publishing,
+for a checkout that is built already.
 
 ## Prepare, publish and withdraw an app
 
@@ -121,8 +164,12 @@ cp .env.example .env
 ./publish.py
 install -d -m 700 logs
 docker compose up -d --build
-curl -fsS https://fw89-store.siepatch.dev/v1/apps
+curl -fsS https://fw89.siepatch.dev/v1/apps
 ```
+
+To serve an old hostname too, list both, as in
+`DOMAIN=fw89.siepatch.dev,fw89-store.siepatch.dev`. Firmware built before the hostname
+changed still asks the old one.
 
 Run the first publish as the account that will maintain the uploads. Run
 `python3 -m unittest` to run the tests in temporary directories.
@@ -153,6 +200,13 @@ uploads/
   stable/2026-12-21-01/
     FW89-abcdef1_E71_EL71.upd89
     FW89-abcdef1_E71_EL71_Apps.pkg89
+    FW89-abcdef1_E71_EL71_Java.pkg89
+    FW89-abcdef1_E71_EL71_Full_From_0008.bin
+    FW89-abcdef1_SGOLD.upd89
+    FW89-abcdef1_SGOLD_Firmware_From_0084.bin
+    FW89-abcdef1_SGOLD_Apps-only_<phones>_From_0100.bin
+    FW89-abcdef1_SGOLD_Agave-FFmpeg-only_<phones>_From_00E0.bin
+    FW89_SGOLD_Start-1_From_0008.bin
   testing/2026-12-22-01/
     FW89-bbbbbbb_S75_S68.upd89
   one-offs/
@@ -167,13 +221,24 @@ The highest folder name wins independently for each shared build, regardless
 of file timestamps. Each folder can contain one update per shared build.
 To promote a release, copy its folder from testing to stable and publish.
 
+A file `VERSION` in the folder with a number such as `0.2.0` names the release. The website and
+the phone's App store then show the number, and the website's downloads have it in their names.
+The feeds keep the commit in `version`, which phones compare with their own.
+
+The `.bin` files are for the website's cable installs. Copy all of the kit's `flasher/`
+folders into the release folder. The publisher checks that they belong to the update
+beside them and offers them as one `_Install.zip` per update, never as single files.
+V_KLay takes the flash address from a `.bin`'s name, so keep the names. An SGOLD update
+with `.bin` files needs all four, or publishing stops. Updates without any are fine: the
+website then has no cable install for them.
+
 For a **public one-off test**, copy a file straight into `uploads/one-offs/`
 or use a named subfolder there. For example, from your development machine,
 assuming the project lives in the deployment user's home directory.
 
 ```sh
-scp bluetooth-fix.upd89 user@fw89-store.siepatch.dev:fw89-store-backend/uploads/one-offs/
-ssh user@fw89-store.siepatch.dev 'cd fw89-store-backend && ./publish.py'
+scp bluetooth-fix.upd89 user@fw89.siepatch.dev:fw89-store-backend/uploads/one-offs/
+ssh user@fw89.siepatch.dev 'cd fw89-store-backend && ./publish.py'
 ```
 
 Keep each optional `_Apps.pkg89` beside its matching firmware with the same
@@ -190,6 +255,8 @@ name as `id`. The logs can hold personal data such as the IMEI and SIM numbers: 
 readable by the owner of `logs/` only, the web container doesn't see them, and no URL
 returns them. Fetch them over SSH.
 
+- **The website's form** sends `multipart/form-data` with the ZIP as `logs` and a required
+  `description` of up to 2000 characters, stored as `<name>.txt` beside the ZIP.
 - **Limits:** 2 MiB each, up to 5 at once and then one every 10 seconds per address, 500 MB in
   all. When that is full, new logs are refused with HTTP 507 and none are removed for them.
 - **Kept for 30 days.** Each upload deletes older ones. `LOG_DAYS` in `.env` changes it.
@@ -198,22 +265,23 @@ returns them. Fetch them over SSH.
 - **Owner:** the service runs as user 1000. If another account owns `logs/`, set
   `LOGS_USER` to its `uid:gid` in `.env`.
 - **nginx-proxy** in front has a limit of its own, 1 MB by default. Raise it for this
-  host with `client_max_body_size 2m;` in its `vhost.d/fw89-store.siepatch.dev`.
+  host with `client_max_body_size 2100k;` in its `vhost.d/fw89.siepatch.dev`.
 
 ```sh
-curl --data-binary @logs.zip -H 'Content-Type: application/zip' https://fw89-store.siepatch.dev/v1/logs
+curl --data-binary @logs.zip -H 'Content-Type: application/zip' https://fw89.siepatch.dev/v1/logs
 ```
 
 ## Firmware discovery
 
-Production endpoints use HTTPS at `fw89-store.siepatch.dev`. Each firmware feed
+Production endpoints use HTTPS at `fw89.siepatch.dev`. Each firmware feed
 returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
 `{platform}` with the shared build identifier.
 
 | Platform | Phones |
 | --- | --- |
 | `sgold2-240x320` | E71, EL71 |
-| `sgold2-132x176` | S75, S68 |
+| `sgold2-132x176` | S75, S68, C81 |
+| `sgold` | S66, S65, SP65, CX65, CX70, M65, C65, C6V, C72, SL65, C75, ME75, CF75, CX75, M75, SK65 |
 
 | Path | Result |
 | --- | --- |
@@ -222,17 +290,22 @@ returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
 | `/v1/{platform}/testing/latest.json` | Latest testing release per supported model |
 | `/v1/{platform}/testing/history.json` | All testing releases, newest folder first |
 | `/v1/{platform}/one-offs.json` | Public test builds with their filenames |
+| `/v1/firmware.json` | Every release of every platform for the website, with the install files |
+
+The website's downloads have the file's own name after the digest, as in
+`/files/<sha256>.zip/FW89-abcdef1_SGOLD_Install.zip`. nginx serves the same file for both.
 
 Latest feeds normally contain a single shared release. If a newer build targets
 only one phone, the feed also includes the previous release for the remaining
 models. Each model appears at most once. History retains all target models.
 
-Each update includes `release` (folder or one-off label), `build`, `models`,
+Each update includes `release` (number, or else the folder or one-off label), `build`, `models`,
 `name`, `version`, `description`, `images`, `header_id`, `size`, `sha256`, `url`
 and optionally `apps` with its matching bundle. Check that `models` includes
 the lowercase phone model before offering an update. The publisher supports
-SGOLD2 core updates at offset 0x80000. The header and manifest can restrict
-a shared image to specific phones. S66 uses a different build.
+SGOLD2 core updates at offset 0x80000 and SGOLD updates, which have a `Layout` in the
+manifest and their core at 0x840000. The header and manifest can restrict
+a shared SGOLD2 image to specific phones.
 
 Compare clean kit revisions for equality with the phone's commit. A different
 Git hash by itself does not establish an upgrade.
@@ -243,13 +316,15 @@ The shared catalog uses a small Python service behind nginx. It reads the
 generated index for each request. Publishing requires no service restart.
 
 ```sh
-curl 'https://fw89-store.siepatch.dev/v1/apps?platform=sgold2-240x320&q=chat&page=1&limit=10'
+curl 'https://fw89.siepatch.dev/v1/apps?platform=sgold2-240x320&q=chat&page=1&limit=10'
 ```
 
 All parameters are optional. `sdk` is the phone's SDK version such as `0.90`. The
 result then has the newest version of each app that runs on it, and leaves out
 apps with none. Without `sdk` it has the newest version of each app. `q` is a case-insensitive substring of the
-package name, display title or description. `platform` selects compatible
+package name, display title or description. `name` selects one package by its exact name.
+`lang=ru` answers with the translated title and description where there is one, sorts by it
+and searches both languages. `platform` selects compatible
 packages, including unrestricted ones. Omit it to browse all platforms.
 The app catalog also accepts `platform=sgold`. Use `screen=130x130` to select
 compatible releases before version selection and pagination. The supported
@@ -321,6 +396,7 @@ Older packages containing a root `catalog.json` keep their original precedence
 over the manifest. A same-stem JSON file beside the package overrides individual
 fields on the server. Both JSON inputs accept `description`, numeric `icon`,
 `platforms` and `screens` arrays, and `sdk_min` and `sdk_max` strings or null.
+The server's file also accepts `translations`, which answers to `lang=ru`.
 
 Screenshots stay outside the archive. Add numbered PNGs in a matching
 directory. The publisher sorts them by filename.
@@ -338,12 +414,15 @@ uploads/apps/
 {
   "description": "Group and private messages.",
   "platforms": ["sgold2-240x320"],
-  "sdk_max": "0.89"
+  "sdk_max": "0.89",
+  "translations": {
+    "ru": {"title": "Чат", "description": "Группы и личные сообщения."}
+  }
 }
 ```
 
 Run `./publish.py` after changing any files. Unknown platforms abort the
-refresh. A package without restrictions is listed for both platforms, so
+refresh. A package without restrictions is listed for every platform, so
 set `platforms` explicitly for platform-specific builds.
 
 The bundled ELF reader in `vendor/elf32.py` comes from FW89's

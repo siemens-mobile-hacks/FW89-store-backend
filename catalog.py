@@ -110,13 +110,25 @@ def screenshot(path, work):
     return '/files/' + name
 
 
+LANGUAGES = ('ru',)
+
+
+def check_translations(translations, source):
+    if (not isinstance(translations, dict) or translations.keys() - set(LANGUAGES)
+            or any(not isinstance(t, dict) or t.keys() - {'title', 'description'}
+                   or any(not isinstance(v, str) or not v.strip() for v in t.values())
+                   for t in translations.values())):
+        raise ValueError(f'{source}: expected translations with a title and a description '
+                         f'for {", ".join(LANGUAGES)}')
+
+
 def apply_metadata(info, data, source):
     try:
         override = json.loads(data.decode('utf-8'))
     except (ValueError, RecursionError) as exc:
         raise ValueError(f'{source}: invalid catalog JSON: {exc}') from exc
     if not isinstance(override, dict) or override.keys() - info.keys():
-        raise ValueError(f'{source}: expected description, icon, platforms, screens, sdk_min or sdk_max')
+        raise ValueError(f'{source}: expected only {", ".join(info)}')
     info.update(override)
 
 
@@ -139,11 +151,12 @@ def validate(info, source, builds):
 
 def enrich(app, source, work, builds):
     package = work / Path(app['url']).name
-    info = embedded(package, builds)
+    info = dict(embedded(package, builds), translations={})
     sidecar = source.with_suffix('.json')
     if sidecar.exists():
         apply_metadata(info, sidecar.read_bytes(), sidecar)
     validate(info, source, builds)
+    check_translations(info['translations'], source)
     folder = source.with_suffix('.screenshots')
     if folder.is_symlink():
         raise ValueError(f'{folder}: expected regular directory')

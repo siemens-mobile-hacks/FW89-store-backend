@@ -1,0 +1,23 @@
+[
+  {"name": "EL71", "platform": "sgold2-240x320", "screen": "240x320", "flash": 64, "store": true, "group": null, "restore": [[786432, 33030144], [524288, 262144]], "tried": true},
+  {"name": "E71", "platform": "sgold2-240x320", "screen": "240x320", "flash": 64, "store": true, "group": null, "restore": [[786432, 33030144], [524288, 262144]], "tried": true},
+  {"name": "S75", "platform": "sgold2-132x176", "screen": "132x176", "flash": 64, "store": true, "group": null, "restore": [[786432, 28573696], [524288, 262144]], "tried": true},
+  {"name": "S68", "platform": "sgold2-132x176", "screen": "132x176", "flash": 64, "store": true, "group": null, "restore": [[786432, 28573696], [524288, 262144]], "tried": true},
+  {"name": "C81", "platform": "sgold2-132x176", "screen": "132x176", "flash": 64, "store": true, "group": null, "restore": [[786432, 32768000], [524288, 262144]], "tried": false},
+  {"name": "S66", "platform": "sgold", "screen": "132x176", "flash": 32, "store": true, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": true},
+  {"name": "S65", "platform": "sgold", "screen": "132x176", "flash": 32, "store": true, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "SP65", "platform": "sgold", "screen": "132x176", "flash": 32, "store": true, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "CX65", "platform": "sgold", "screen": "132x176", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "CX70", "platform": "sgold", "screen": "132x176", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "M65", "platform": "sgold", "screen": "132x176", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "C65", "platform": "sgold", "screen": "130x130", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "C6V", "platform": "sgold", "screen": "130x130", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "C72", "platform": "sgold", "screen": "130x130", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": false},
+  {"name": "SL65", "platform": "sgold", "screen": "130x130", "flash": 32, "store": false, "group": "a", "restore": [[8650752, 6029312], [16777216, 8388608], [524288, 131072]], "tried": true},
+  {"name": "C75", "platform": "sgold", "screen": "132x176", "flash": 32, "store": false, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false},
+  {"name": "ME75", "platform": "sgold", "screen": "132x176", "flash": 32, "store": false, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false},
+  {"name": "CF75", "platform": "sgold", "screen": "128x160", "flash": 32, "store": false, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false},
+  {"name": "CX75", "platform": "sgold", "screen": "132x176", "flash": 32, "store": true, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false},
+  {"name": "M75", "platform": "sgold", "screen": "132x176", "flash": 32, "store": true, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false},
+  {"name": "SK65", "platform": "sgold", "screen": "132x176", "flash": 64, "store": true, "group": "b", "restore": [[8650752, 6029312], [655360, 1441792], [2228224, 6160384], [14680064, 4194304], [524288, 131072]], "tried": false}
+]

@@ -1,13 +1,15 @@
 import hashlib
 import json
+import re
 import struct
 import tempfile
 import unittest
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from publish import publish
+from publish import BUILDS, publish
 import api
+import website
 from unittest.mock import patch
 
 
@@ -52,6 +54,31 @@ def update(folder, revision='abcdef1', targets='240x320'):
                    f'Name: FW89\nVersion: {revision}\nImage: {targets}\n'
                    'Description: One\nDescription: Two\nFile: 0x80000 core.bin\n',
                    **{'core.bin': image})
+
+
+GROUP_A = 'S66-S65-SP65-CX65-CX70-M65-C65-C6V-C72-SL65'
+GROUP_B = 'C75-ME75-CF75-CX75-M75-SK65'
+
+
+def image(target, fill=0):
+    data = bytearray(255) + bytes([fill])
+    data[60:68] = b'CJKTFW89'
+    data[84:92] = target.ljust(8, '\0').encode()
+    return bytes(data)
+
+
+def sgold(folder, revision='abcdef1'):
+    """The kit's SGOLD files."""
+    start, body = image('s66full'), image('s66full', 1)
+    path = archive(folder / f'FW89-{revision}_SGOLD.upd89',
+                   f'Name: FW89\nVersion: {revision}\nLayout: aaaa bbbb\n'
+                   'File: 0x80000 start.bin\nFile: 0x840000 body.bin\n',
+                   **{'start.bin': start, 'body.bin': body})
+    for name, data in ((f'{path.stem}_Firmware_From_0084.bin', body), ('FW89_SGOLD_Start-1_From_0008.bin', start),
+                       (f'{path.stem}_Apps-only_{GROUP_A}_From_0100.bin', b'a'),
+                       (f'{path.stem}_Agave-FFmpeg-only_{GROUP_B}_From_00E0.bin', b'b')):
+        (folder / name).write_bytes(data.ljust(0x10000, b'\xff'))
+    return path
 
 
 class PublishTest(unittest.TestCase):
@@ -138,6 +165,125 @@ class PublishTest(unittest.TestCase):
         history = self.feed('sgold2-240x320/stable/history')['updates']
         self.assertEqual(history[-1]['models'], ['e71', 'el71'])
         self.assertEqual(len(history), 3)
+
+    def test_sgold_install_files(self):
+        folder = self.uploads / 'stable/2026-12-24-01'
+        path = sgold(folder)
+        for suffix in ('_Java', '_SSH_server'):
+            package(path.with_name(path.stem + suffix + '.pkg89'))
+        publish(self.root)
+        entry, = self.feed('sgold/stable/latest')['updates']
+        self.assertEqual(len(entry['models']), 16)
+        self.assertFalse(entry.keys() & {'site', 'files', 'zip', 'layouts'})
+        release, = self.feed('firmware')['releases']
+        self.assertEqual([p['kind'] for p in release['packages']], ['java'])
+        for phone, second in (('s66', 0x1000000), ('sk65', 0xE00000)):
+            files = [f for f in release['files'] if phone in f['phones']]
+            self.assertEqual([f['address'] for f in files], [0x840000, second, 0x80000])
+        self.assertEqual(release['zip']['name'], 'FW89-abcdef1_SGOLD_Install.zip')
+        with ZipFile(self.public / release['zip']['url'][1:]) as z:
+            self.assertEqual(z.namelist(), [f['name'] for f in release['files']])
+            for name in z.namelist():
+                self.assertEqual(z.read(name), (folder / name).read_bytes())
+        self.assertEqual([p for p in (self.public / 'files').iterdir() if p.suffix == '.bin'], [])
+        publish(self.root)
+        self.assertEqual(self.feed('firmware')['releases'], [release])
+
+    def test_release_number(self):
+        folder = self.uploads / 'stable/2026-12-24-01'
+        sgold(folder)
+        update(self.uploads / 'stable/2026-12-23-01')
+        (folder / 'VERSION').write_text('0.2.0\n')
+        publish(self.root)
+        entry, = self.feed('sgold/stable/latest')['updates']
+        self.assertEqual((entry['release'], entry['version']), ('0.2.0', 'abcdef1'))
+        release, plain = self.feed('firmware')['releases']
+        self.assertEqual((release['number'], release['release']), ('0.2.0', '2026-12-24-01'))
+        self.assertEqual(release['update']['name'], 'FW89-0.2.0_SGOLD.upd89')
+        self.assertEqual(release['zip']['name'], 'FW89-0.2.0_SGOLD_Install.zip')
+        with ZipFile(self.public / release['zip']['url'][1:]) as z:
+            self.assertEqual(z.namelist()[0], 'FW89-0.2.0_SGOLD_Firmware_From_0084.bin')
+            self.assertEqual(z.namelist(), [f['name'] for f in release['files']])
+        self.assertEqual((plain['number'], plain['update']['name']), (None, 'FW89-abcdef1_E71_EL71.upd89'))
+        (folder / 'VERSION').write_text('v2')
+        with self.assertRaisesRegex(ValueError, 'MAJOR'):
+            publish(self.root)
+
+    def test_wrong_install_files(self):
+        folder = self.uploads / 'stable/2026-12-24-01'
+        path = sgold(folder)
+        firmware = path.with_name(path.stem + '_Firmware_From_0084.bin')
+        good = firmware.read_bytes()
+        for data, message in ((bytes(0x10000), 'another build'), (good + b'x', '64 KiB'), (b'', '64 KiB')):
+            firmware.write_bytes(data)
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                publish(self.root)
+        firmware.unlink()
+        with self.assertRaisesRegex(ValueError, 'needs a firmware'):
+            publish(self.root)
+        firmware.write_bytes(good)
+        (folder / 'FW89_SGOLD_Start-1_From_0008.bin').unlink()
+        with self.assertRaisesRegex(ValueError, 'one SGOLD Start'):
+            publish(self.root)
+
+    def test_full_file(self):
+        path = update(self.uploads / 'testing/2026-12-24-01')
+        with ZipFile(path) as z:
+            core = z.read('core.bin')
+        path.with_name(path.stem + '_Full_From_0008.bin').write_bytes(core.ljust(0x20000, b'\xff'))
+        update(self.uploads / 'one-offs')
+        publish(self.root)
+        test, release = self.feed('firmware')['releases']
+        self.assertEqual((test['channel'], test['files'], test['zip']), ('one-offs', [], None))
+        self.assertEqual(release['channel'], 'testing')
+        self.assertEqual([(f['kind'], f['address'], f['size']) for f in release['files']], [('full', 0x80000, 0x20000)])
+
+    def test_website(self):
+        used, given = set(), set(website.strings('en'))
+        self.assertEqual(given, set(website.strings('ru')))
+        for page in website.PAGES:
+            used |= set(website.PLACEHOLDER.findall((website.HERE / f'pages/{page}.html').read_text('utf-8')))
+            used |= {f'title.{page}', f'about.{page}'}
+            for folder in ('', 'ru/'):
+                text = (self.public / f'site/{folder}{page}.html').read_text('utf-8')
+                self.assertNotIn('{{', text)
+                self.assertNotRegex(text, r'<[^>]+ (style|on[a-z]+)=')
+        used |= set(website.PLACEHOLDER.findall((website.HERE / 'layout.html').read_text('utf-8')))
+        script = (website.HERE / 'static/site.js').read_text('utf-8')
+        # Those ending in _ are put together from a kind or a channel.
+        for prefix in set(re.findall(r'\bt\(`(\w+_)\$', script)):
+            keys = {k for k in given if k.startswith('js.' + prefix)}
+            self.assertTrue(keys, prefix)
+            used |= keys
+        used |= {'js.' + k for k in re.findall(r"'(\w+)'", script) if 'js.' + k in given}
+        self.assertEqual(given - used, set())
+        for name in set(re.findall(r"\bt\('(\w+)'", script)):
+            self.assertIn('js.' + name, given)
+        phones = {(p['name'].lower(), p['platform']) for p in
+                  json.loads((website.HERE / 'phones.json').read_text('utf-8'))}
+        self.assertEqual(phones, {(m, b) for b, models in BUILDS.items() for m in models})
+
+    def test_translations(self):
+        path = package(self.uploads / 'apps/demo.pkg89')
+        app(self.uploads / 'apps/chat.pkg89', '1')
+        sidecar = path.with_suffix('.json')
+        sidecar.write_text(json.dumps(dict(description='A demo', translations=dict(
+            ru=dict(title='Показ', description='Пример')))), 'utf-8')
+        publish(self.root)
+        plain, = self.request('name=demo')['apps']
+        self.assertEqual((plain['title'], plain['description']), ('Demo', 'A demo'))
+        self.assertNotIn('translations', plain)
+        for query in ('q=%D0%BF%D0%BE%D0%BA%D0%B0%D0%B7', 'q=demo', 'name=demo'):
+            entry, = self.request(query + '&lang=ru')['apps']
+            self.assertEqual((entry['title'], entry['description']), ('Показ', 'Пример'))
+        self.assertEqual(self.request('q=%D0%BF%D0%BE%D0%BA%D0%B0%D0%B7')['apps'], [])
+        self.assertEqual(self.request('name=dem')['total'], 0)
+        self.assertEqual(self.request('lang=ru')['total'], 2)
+        self.request('lang=de', '400 Bad Request')
+        for wrong in ([], dict(de=dict(title='x')), dict(ru=dict(title=1)), dict(ru=dict(name='x'))):
+            sidecar.write_text(json.dumps(dict(translations=wrong)))
+            with self.assertRaisesRegex(ValueError, 'translations'):
+                publish(self.root)
 
     def test_bad_release_folder(self):
         update(self.uploads / 'testing/2026-02-30-01')

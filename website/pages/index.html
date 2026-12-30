@@ -1,0 +1,21 @@
+<section class="hero">
+  <div class="glow"><img src="/static/img/snowflake.webp" alt="{{home.logo}}" width="512" height="512"></div>
+  <p class="version small" data-version></p>
+  <h1>{{home.heading}}</h1>
+  <p class="lead quiet">{{home.lead}}</p>
+  <p class="lead">{{home.once}}</p>
+  <h2 id="which">{{home.which}}</h2>
+  <div class="chips phones" role="group" aria-labelledby="which" data-phones></div>
+  <p class="answer" aria-live="polite" data-tried></p>
+  <div class="chips"><a class="go" href="{{root}}/install">{{home.install}}</a><a class="alt" href="{{root}}/firmware">{{home.files}}</a></div>
+</section>
+<section class="shots">
+  <figure><img class="px" src="/static/img/home-{{lang}}.png" width="240" height="320" alt="{{home.shot_home_alt}}"><figcaption>{{home.shot_home}}</figcaption></figure>
+  <figure><img class="px" src="/static/img/menu.png" width="240" height="320" alt="{{home.shot_menu_alt}}"><figcaption>{{home.shot_menu}}</figcaption></figure>
+  <figure><img class="px" src="/static/img/music-{{lang}}.png" width="240" height="320" alt="{{home.shot_music_alt}}"><figcaption>{{home.shot_music}}</figcaption></figure>
+  <figure><img class="px" src="/static/img/telegram.png" width="240" height="320" alt="{{home.shot_telegram_alt}}"><figcaption>Telegram</figcaption></figure>
+</section>
+<section class="columns">
+  <div class="side"><h2>{{home.running}}</h2><p class="quiet">{{home.running_text}}</p><a href="{{root}}/firmware#update">{{home.running_link}}</a></div>
+  <div class="side"><h2>{{home.apps}}</h2><p class="quiet">{{home.apps_text}}</p><a href="{{root}}/apps">{{home.apps_link}}</a></div>
+</section>
