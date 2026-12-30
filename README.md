@@ -2,9 +2,10 @@
 
 Public firmware and app downloads for [FW89](https://github.com/siemens-mobile-hacks/FW89/)
 at https://fw89.siepatch.dev, as a website and as the API of the phone's App store.
-Symfony handles the API and the maintenance commands. FrankenPHP serves the
-catalog and private log uploads in separate containers. nginx serves the generated
-[website](website/README.md), feeds and resumable downloads. The store has no database.
+Symfony handles the API and the maintenance commands. The `web` container runs
+the catalog on FrankenPHP. Its built-in Caddy server serves the generated
+[website](website/README.md), feeds and resumable downloads directly and forwards
+private uploads to a separate FrankenPHP `logs` container. The store has no database.
 Composer installs locked dependencies during the Docker build.
 
 ## Local Docker store
@@ -50,7 +51,8 @@ docker compose -f compose.local.yml run --rm --build test
 docker compose -f compose.local.yml run --rm --build cli list store
 ```
 
-The test image runs PHP syntax checks, Symfony container lint and PHPUnit.
+The test image runs PHP syntax checks, Symfony container lint and PHPUnit,
+including HTTP tests that start both FrankenPHP services on loopback.
 It uses temporary stores and has no production data mounts. Run the test
 command after editing code. Rebuild the server containers after code or
 dependency changes. Changes in `website/` only need a publish.
@@ -61,7 +63,7 @@ dependency changes. Changes in `website/` only need a publish.
 | `src/Command`, `src/Build` | Symfony Console commands and the FW89 build adapter |
 | `src/Package`, `src/Release` | ZIP, ELF, prelinked module and automatic update validation |
 | `src/Publishing` | Firmware targets, installers, feeds, website and staged publication |
-| `config/`, `http/`, `Caddyfile`, `default.conf` | Symfony, FrankenPHP and nginx configuration |
+| `config/`, `http/`, `Caddyfile` | Symfony and FrankenPHP routing and configuration |
 
 ## Update one app
 
@@ -199,7 +201,12 @@ Previously cached copies can persist for a year.
 Point the hostname at the Docker host. Start [perk11/nginx-proxy](https://github.com/perk11/nginx-proxy)
 and its Let's Encrypt companion as described in that project's README. They use
 the external Docker network `nginx-proxy` and handle TLS on ports 80 and 443.
-This service exposes no host ports.
+The proxy forwards to `web:8000`. This stack exposes no host ports.
+
+The production web service trusts `X-Real-IP` from private networks for log
+upload limits. Make sure nginx-proxy overwrites that header. Set `TRUSTED_PROXIES`
+in `.env` to the proxy's IP or CIDR to narrow that trust on a shared network.
+Local Compose ignores client-supplied forwarding headers.
 
 ```sh
 cp .env.example .env
@@ -210,6 +217,10 @@ docker compose run --rm --build cli store:publish
 docker compose up -d --build
 curl -fsS https://fw89.siepatch.dev/v1/apps
 ```
+
+When upgrading from the three-container stack, use
+`docker compose up -d --build --remove-orphans` to retire the old `catalog`
+container. Check for other orphaned services in the same Compose project first.
 
 To serve an old hostname too, list both, as in
 `DOMAIN=fw89.siepatch.dev,fw89-store.siepatch.dev`. Firmware built before the hostname
@@ -223,7 +234,7 @@ Run the first publish as the account that will maintain the uploads. Run
 Upload over SSH to the project directory. Finish all transfers before running
 `docker compose -f compose.local.yml run --rm --build cli store:publish`. For transfers that may overlap a publish, upload with a `.part`
 suffix and rename when complete. Only trusted maintainers should have write access.
-The web container mounts only the generated output and its configuration, read-only.
+The web container mounts only the generated output, read-only. Its Caddyfile is built into the image.
 
 Each download has a root-relative URL on the same HTTPS host, its size in bytes
 and a lowercase SHA-256 digest. A client can resume with HTTP Range and check the
@@ -303,7 +314,8 @@ returns them. Fetch them over SSH.
 - **The website's form** sends `multipart/form-data` with the ZIP as `logs` and a required
   `description` of up to 2000 characters, stored as `<name>.txt` beside the ZIP.
 - **Limits:** 2 MiB each, up to 5 at once and then one every 10 seconds per address, 500 MB in
-  all. When that is full, new logs are refused with HTTP 507 and none are removed for them.
+  all. The logs service applies the per-address limit using Symfony’s token bucket
+  and returns HTTP 429 for excess requests. A full store refuses new logs with HTTP 507.
 - **Kept for 30 days.** Each upload deletes older ones. `LOG_DAYS` in `.env` changes it.
 - **Only ZIPs with files under `logs/`** are accepted. The server never unpacks them. Treat
   them as untrusted: anyone can send one.
@@ -338,7 +350,7 @@ returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
 | `/v1/firmware.json` | Every release of every platform for the website, with the install files |
 
 The website's downloads have the file's own name after the digest, as in
-`/files/<sha256>.zip/FW89-abcdef1_SGOLD_Install.zip`. nginx serves the same file for both.
+`/files/<sha256>.zip/FW89-abcdef1_SGOLD_Install.zip`. Caddy serves the same file for both.
 
 Latest feeds normally contain a single shared release. If a newer build targets
 only one phone, the feed also includes the previous release for the remaining
@@ -357,8 +369,8 @@ Git hash by itself does not establish an upgrade.
 
 ## App catalog
 
-The shared catalog uses a Symfony service running on FrankenPHP behind nginx. It reads the
-generated index for each request. Publishing requires no service restart.
+FrankenPHP runs the Symfony catalog in the web container. It reads the generated
+index for each request. Publishing requires no service restart.
 
 ```sh
 curl 'https://fw89.siepatch.dev/v1/apps?platform=sgold2-240x320&q=chat&page=1&limit=10'

@@ -9,6 +9,14 @@ return static function (ContainerConfigurator $container): void {
         'secret' => bin2hex(random_bytes(32)),
         'http_method_override' => false,
         'handle_all_throwables' => true,
+        'lock' => 'flock',
+        'rate_limiter' => [
+            'logs' => [
+                'policy' => 'token_bucket',
+                'limit' => 5,
+                'rate' => ['interval' => '10 seconds', 'amount' => 1],
+            ],
+        ],
     ]);
     $container
         ->parameters()

@@ -7,6 +7,8 @@ namespace Store\Tests;
 use Store\Controller\LogsController;
 use Store\Logs\LogStore;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
+use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 
 final class LogsTest extends StoreTestCase
 {
@@ -23,7 +25,8 @@ final class LogsTest extends StoreTestCase
             server: ['CONTENT_TYPE' => $type, 'CONTENT_LENGTH' => $length ?? (string) strlen($data)],
             content: $data,
         );
-        $response = new LogsController()($request, new LogStore("$this->root/logs", 30, $capacity));
+        $limiter = new RateLimiterFactory(['id' => 'logs', 'policy' => 'no_limit'], new InMemoryStorage());
+        $response = new LogsController()($request, new LogStore("$this->root/logs", 30, $capacity), $limiter);
         self::assertSame((string) strlen($response->getContent()), $response->headers->get('Content-Length'));
 
         return $response->getStatusCode();

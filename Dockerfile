@@ -29,6 +29,7 @@ FROM cli AS test
 USER root
 RUN composer install --prefer-dist --no-interaction
 COPY tests/ tests/
+COPY Caddyfile ./
 USER 1000:1000
 ENTRYPOINT ["composer"]
 CMD ["test"]

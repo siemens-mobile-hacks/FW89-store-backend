@@ -1,13 +1,129 @@
 {
 	admin off
 	auto_https off
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES}
+		client_ip_headers X-Real-IP
+	}
 	frankenphp {
 		php_ini enable_post_data_reading Off
 	}
 }
 
-:8000 {
+(symfony) {
 	root * {$HTTP_ROOT:/app/http}
 	rewrite * /index.php
-	php_server
+	php
+}
+
+(logs) {
+	handle /v1/logs {
+		import symfony
+	}
+	respond 404
+}
+
+(web) {
+	root * {$PUBLIC_ROOT:/srv/fw89}/site
+	encode gzip
+
+	@catalog path /v1/apps /v1/apps.json
+	handle @catalog {
+		import symfony
+	}
+
+	handle /v1/logs {
+		request_body {
+			max_size 2100KiB
+		}
+		reverse_proxy {$LOGS_UPSTREAM:logs:8000} {
+			header_up X-Real-IP {client_ip}
+		}
+	}
+
+	# The optional download name maps to the same immutable file.
+	@named path_regexp named ^(/files/[0-9a-f]{64}\.(upd89|pkg89|zip))/[^/]+$
+	handle @named {
+		rewrite * {re.named.1}
+		header Content-Type application/octet-stream
+		header Content-Disposition attachment
+		header X-Content-Type-Options nosniff
+		import download
+	}
+
+	@download path_regexp ^/files/[0-9a-f]{64}\.(upd89|pkg89|zip|png|json|exports\.json)$
+	handle @download {
+		@binary path *.upd89 *.pkg89 *.zip
+		header @binary Content-Type application/octet-stream
+		import download
+	}
+
+	@release path_regexp ^/v1/(sgold|sgold2-240x320|sgold2-132x176)/(stable|testing)/release\.json$
+	handle @release {
+		header Cache-Control no-cache
+		file_server {
+			root {$PUBLIC_ROOT:/srv/fw89}
+		}
+	}
+
+	@feed path_regexp ^/v1/(firmware|(sgold|sgold2-240x320|sgold2-132x176)/(one-offs|(stable|testing)/(history|latest)))\.json$
+	handle @feed {
+		request_header -If-Modified-Since
+		request_header -If-None-Match
+		header -ETag
+		header Cache-Control no-store
+		file_server {
+			root {$PUBLIC_ROOT:/srv/fw89}
+		}
+	}
+
+	@reserved path /v1/* /files/*
+	handle @reserved {
+		respond 404
+	}
+
+	handle /static/* {
+		header Cache-Control "public, max-age=3600"
+		header X-Content-Type-Options nosniff
+		file_server
+	}
+
+	handle {
+		header {
+			Cache-Control no-cache
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+			X-Content-Type-Options nosniff
+			Referrer-Policy same-origin
+		}
+		@app path_regexp app ^(/ru)?/apps/[^/]+$
+		rewrite @app {re.app.1}/app.html
+		try_files {path} {path}.html {path}/index.html =404
+		file_server
+	}
+
+	handle_errors 404 {
+		@asset path /files/* /static/* /v1/*
+		handle @asset {
+			header Cache-Control no-store
+			header -Content-Disposition
+			respond 404
+		}
+		handle {
+			@ru path /ru/*
+			rewrite @ru /ru/404.html
+			rewrite * /404.html
+			file_server
+		}
+	}
+}
+
+(download) {
+	header Cache-Control "public, max-age=31536000, immutable"
+	file_server {
+		root {$PUBLIC_ROOT:/srv/fw89}
+	}
+}
+
+http://{$HTTP_LISTEN::8000} {
+	import {$STORE_ROLE:web}
 }

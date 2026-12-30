@@ -13,7 +13,7 @@ by the [website publisher](../src/Publishing/Website.php).
 | `static/icons.svg` | The icons of the app catalog by their `FW89_ICON_*` number |
 
 Run these commands from the backend checkout after editing the website. The tests
-check translations, template placeholders and phone coverage. nginx applies a strict
+check translations, template placeholders and phone coverage. Caddy applies a strict
 Content Security Policy that allows only same-origin assets and external scripts.
 
 ```sh
@@ -26,7 +26,7 @@ Agave and FFmpeg there, so its owner installs `_Apps.pkg89` and `_Java.pkg89` on
 `restore` is what the install overwrites, as address and size, in the order to write it back.
 
 A new language needs a column in `strings.toml`, support in `Website`, `Listing` and
-`Search`, a link in `layout.html`, a location in `default.conf` and localized pictures.
+`Search`, a link in `layout.html`, routing in `Caddyfile` and localized pictures.
 
 ## Sources
 

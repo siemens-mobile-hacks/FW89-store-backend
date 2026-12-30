@@ -3,14 +3,12 @@ services:
     extends: {file: services.yml, service: cli}
   test:
     extends: {file: services.yml, service: test}
-  catalog:
-    extends: {file: services.yml, service: catalog}
   logs:
     extends: {file: services.yml, service: logs}
   web:
     extends: {file: services.yml, service: web}
     ports:
-      - "127.0.0.1:${STORE_PORT:-8089}:80"
+      - "127.0.0.1:${STORE_PORT:-8089}:8000"
 
 networks:
   backend:
