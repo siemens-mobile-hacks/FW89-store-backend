@@ -35,3 +35,14 @@ A new language needs a column in `strings.toml`, support in `Website`, `Listing`
 - Icons: Phosphor Icons 2.1.1 bold, MIT License (`static/icons.LICENSE`).
 - Album art in `music-*.png`: "Directionless EP" by Broke For Free, CC BY 3.0. Keep the credit.
 - V_KLay pictures: V_KLay itself, running in Wine.
+
+## Browser regression test
+
+With the generated site running locally and Playwright for Node.js and its Chromium
+installed, run the following from the store checkout. Set `CHROMIUM` to use a local
+browser executable. The test supplies two sample builds in the browser and simulates
+a failed catalog request. It works with an empty store and writes no uploads.
+
+```sh
+node tests/browser.cjs http://127.0.0.1:8089
+```

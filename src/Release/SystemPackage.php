@@ -26,7 +26,7 @@ final class SystemPackage
         ) {
             throw new \RuntimeException("$name: missing or wrong size/hash");
         }
-        self::verify($pkg, new Archive($path), $path);
+        self::verify($pkg, new Archive($path));
         if (
             $path === $public
             || is_file($target)
@@ -39,7 +39,7 @@ final class SystemPackage
         }
     }
 
-    private static function verify(object $pkg, Archive $archive, string $path): void
+    private static function verify(object $pkg, Archive $archive): void
     {
         if ($archive->package()['name'] !== $pkg->id) {
             throw new \RuntimeException('Package name mismatch');
@@ -49,31 +49,21 @@ final class SystemPackage
         $files = array_map(fn ($name) => 'share/'.$name, $fields['res'] ?? []);
         $members = array_merge($modules, $files);
         $parts = $pkg->parts;
-        $lengths = $fields['length'] ?? [];
         if (
             count($parts) !== count($modules) + (int) (bool) $files
             || ($files && end($parts)->kind !== 4)
-            || count($lengths) !== count($members)
-            || $archive->zip->numFiles !== 2 + count($members)
+            || isset($fields['pkg']) || isset($fields['elf'])
         ) {
             throw new \RuntimeException('Package inventory mismatch');
         }
-        self::sequential($archive, $path, ['manifest', 'checksums', ...$members]);
-        $checks = $archive->read('checksums');
-        if (
-            strlen($checks) > 16384
-            || hash('sha256', $archive->read('manifest').$checks) !== $pkg->indexSha256
-        ) {
+        $index = $archive->read('manifest').$archive->read('checksums');
+        if (hash('sha256', $index) !== $pkg->indexSha256) {
             throw new \RuntimeException('Package index mismatch');
         }
-        $actual = '';
         $receipt = hash_init('sha256');
         $padded = 0;
         foreach ($members as $i => $member) {
             $length = $archive->size($member);
-            if ($length > 8 << 20 || (string) $length !== $lengths[$i]) {
-                throw new \RuntimeException('Member size mismatch');
-            }
             $data = $archive->read($member);
             if ($i < count($modules)) {
                 if ($member !== 'modules/'.$parts[$i]->name.'.bin' || $parts[$i]->kind === 4) {
@@ -88,12 +78,6 @@ final class SystemPackage
                 hash_update($receipt, $name."\0".hash('sha256', $data, true));
                 $padded += ($length + 3) & ~3;
             }
-            for ($offset = 0; $offset < $length; $offset += 32768) {
-                $actual .= hash('sha256', substr($data, $offset, 32768), true);
-            }
-        }
-        if ($checks !== $actual) {
-            throw new \RuntimeException('Block checksum mismatch');
         }
         if ($files) {
             self::resources(
@@ -103,36 +87,6 @@ final class SystemPackage
                 $padded,
                 substr(hash_final($receipt), 0, 32),
             );
-        }
-    }
-
-    // Phones consume the local ZIP records in order without seeking to the central directory.
-    private static function sequential(Archive $archive, string $path, array $names): void
-    {
-        $stream = fopen($path, 'rb');
-        foreach ($names as $i => $name) {
-            $stat = $archive->zip->statIndex($i);
-            $header = unpack(
-                'Vsignature/vversion/vflags/vmethod/x4/Vcrc/Vpacked/Vsize/vlength/vextra',
-                fread($stream, 30),
-            );
-            if (
-                $header['signature'] !== 0x04034B50
-                || $header['flags'] & ~2048
-                || $header['extra']
-                || $header['length'] > 95
-                || $stat['name'] !== $name
-                || $header['length'] !== strlen($name)
-                || fread($stream, strlen($name)) !== $name
-                || $header['method'] !== $stat['comp_method']
-                || ($i < 2 && $header['method'])
-                || $header['packed'] !== $stat['comp_size']
-                || $header['size'] !== $stat['size']
-                || $header['crc'] !== $stat['crc']
-                || fseek($stream, $header['packed'], SEEK_CUR) !== 0
-            ) {
-                throw new \RuntimeException('Expected sequential ZIP');
-            }
         }
     }
 

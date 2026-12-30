@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Store\Publishing;
 
 use Store\Catalog\Listing;
-use Store\Catalog\Search;
 use Store\Package\Archive;
 use Store\Platform;
 use Store\Release\Plan;
@@ -87,8 +86,6 @@ final readonly class Scanner
             }
         }
         if ($channel === 'apps') {
-            usort($packages, Search::byTitle(...));
-
             return $packages;
         }
         usort($results, fn ($a, $b) => strcmp($b['release'], $a['release']));

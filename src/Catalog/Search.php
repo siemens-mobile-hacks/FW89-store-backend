@@ -11,7 +11,7 @@ final class Search
 {
     private const FIELDS = ['q', 'name', 'lang', 'platform', 'screen', 'sdk', 'page', 'limit'];
 
-    public static function search(array $index, string $query): array
+    private static function parameters(array $index, string $query): array
     {
         // PHP's parsed query silently overwrites repeated fields.
         $args = [];
@@ -53,6 +53,16 @@ final class Search
         if ($lang !== null && !in_array($lang, ['en', 'ru'], true)) {
             throw new \InvalidArgumentException('Unknown language');
         }
+
+        return $args + compact('page', 'limit', 'platform', 'screen', 'lang');
+    }
+
+    public static function search(array $index, string $query): array
+    {
+        $args = self::parameters($index, $query);
+        ['platform' => $platform, 'screen' => $screen, 'lang' => $lang] = $args;
+        $page = (int) $args['page'];
+        $limit = (int) $args['limit'];
         $sdk = isset($args['sdk']) ? Version::sdk($args['sdk']) : null;
         $term = mb_convert_case(mb_trim($args['q'] ?? ''), MB_CASE_FOLD);
         $newer = [];
@@ -86,21 +96,31 @@ final class Search
             $matches[] = $entry;
         }
         if ($lang) {
-            usort($matches, self::byTitle(...));
+            usort($matches, AppIndex::byTitle(...));
         }
 
-        return [
+        $response = [
             'schema' => 1,
-            'page' => (int) $page,
-            'limit' => (int) $limit,
+            'page' => $page,
+            'limit' => $limit,
             'total' => count($matches),
-            'apps' => array_slice($matches, ($page - 1) * $limit, (int) $limit),
+            'apps' => array_slice($matches, ($page - 1) * $limit, $limit),
         ];
-    }
+        // A detail page needs all supported devices even when this phone has no build.
+        if (isset($args['name'])) {
+            $targets = [];
+            foreach ($index['apps'] as $app) {
+                if ($app['name'] === $args['name']) {
+                    $targets[AppIndex::targetKey($app)] = [
+                        'platforms' => $app['platforms'],
+                        'screens' => $app['screens'],
+                    ];
+                }
+            }
+            $response['targets'] = array_values($targets);
+        }
 
-    public static function byTitle(array $a, array $b): int
-    {
-        return strcmp(mb_convert_case($a['title'], MB_CASE_FOLD), mb_convert_case($b['title'], MB_CASE_FOLD));
+        return $response;
     }
 
     private static function available(array $apps, ?string $platform, ?string $screen, ?array $sdk): array
@@ -118,8 +138,7 @@ final class Search
             if ($sdk && ($sdk < $min || (isset($app['sdk_max']) && $sdk > Version::number($app['sdk_max'])))) {
                 continue;
             }
-            sort($targets);
-            $key = $app['name'].'/'.($platform ? '' : implode(',', $targets));
+            $key = $platform ? $app['name'] : AppIndex::targetKey($app);
             $rank = [Version::number($app['version']), $min];
             if (!isset($best[$key]) || $rank > $best[$key][0]) {
                 $best[$key] = [$rank, $i];

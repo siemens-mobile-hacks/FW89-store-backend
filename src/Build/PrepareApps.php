@@ -107,7 +107,7 @@ final class PrepareApps
             if (isset($external[$name])) {
                 throw new \RuntimeException("Duplicate package $name");
             }
-            $external[$name] = [$path, Project::read(dirname($path))];
+            $external[$name] = [$path, AppManifest::read(dirname($path))];
         }
         $wanted = $only === null ? null : array_diff($only, array_keys($external));
         $missing = $wanted ?? [];
@@ -135,7 +135,7 @@ final class PrepareApps
                     if (isset($sources[$id])) {
                         throw new \RuntimeException("Duplicate package $id for $platform");
                     }
-                    $sources[$id] = ["$built/$file", Project::fromInventory($fw89, $manifest)];
+                    $sources[$id] = ["$built/$file", AppManifest::fromInventory($fw89, $manifest)];
                 }
                 $missing = array_diff($missing, array_keys($sources));
             }
@@ -169,37 +169,28 @@ final class PrepareApps
             throw new \RuntimeException("Expected an app directory at $dir");
         }
         $base = "$dir/$name-$version-$platform-sdk$sdk";
-        $present = [];
-        foreach (glob("$dir/$name-*-$platform-sdk*.pkg89") as $file) {
-            if (
-                preg_match(
-                    '/^'.preg_quote($name, '/').'-([0-9.]+)-'.$platform.'-sdk([0-9.]+)\.pkg89$/D',
-                    basename($file),
-                    $m,
-                )
-            ) {
-                $present[] = [Version::number($m[1]), Version::sdk($m[2]), $file, $m[1]];
-            }
-        }
-        sort($present);
-        $last = end($present);
+        $baseline = self::baseline($base, $name, $version, $platform);
+        $previous = $baseline['version'] ?? null;
         $change = null;
-        if ($last && !self::legacy($last[2]) && self::contents(new Archive($last[2])) === self::contents($package)) {
-            $base = substr($last[2], 0, -6);
-            if ($last[3] !== $version) {
+        if (
+            $baseline && !self::legacy($baseline['path'])
+            && self::contents(new Archive($baseline['path'])) === self::contents($package)
+        ) {
+            $base = substr($baseline['path'], 0, -6);
+            if ($previous !== $version) {
                 $this->output->writeln(
-                    "$platform: $name: version $version is the same as $last[3] but for the number, not published",
+                    "$platform: $name: version $version is the same as $previous but for the number, not published",
                 );
             }
         } else {
             if (file_exists("$base.pkg89")) {
                 throw new \RuntimeException("$base.pkg89: package contents changed. Increase the application version");
             }
-            $change = !$last
+            $change = !$baseline
                 ? "new app, version $version"
-                : ($last[3] === $version
+                : ($previous === $version
                     ? "changed, but still version $version"
-                    : "updated from version $last[3] to $version");
+                    : "updated from version $previous to $version");
             $writes[] = static fn () => $fs->copy($path, "$base.pkg89");
         }
         $this->prepared[] = "$base.pkg89";
@@ -237,6 +228,30 @@ final class PrepareApps
         }
 
         return $change;
+    }
+
+    /** Compare a rebuilt revision with its own upload when available, otherwise with the newest build. */
+    private static function baseline(string $base, string $name, string $version, string $platform): ?array
+    {
+        if (is_file("$base.pkg89")) {
+            return ['path' => "$base.pkg89", 'version' => $version];
+        }
+        $dir = dirname($base);
+        $best = null;
+        $rank = null;
+        $pattern = '/^'.preg_quote($name, '/').'-([0-9.]+)-'.$platform.'-sdk([0-9.]+)\.pkg89$/D';
+        foreach (glob("$dir/$name-*-$platform-sdk*.pkg89") as $file) {
+            if (!preg_match($pattern, basename($file), $match)) {
+                continue;
+            }
+            $candidate = [Version::number($match[1]), Version::sdk($match[2])];
+            if ($rank === null || $candidate > $rank) {
+                $rank = $candidate;
+                $best = ['path' => $file, 'version' => $match[1]];
+            }
+        }
+
+        return $best;
     }
 
     /** Old uploads remain available through the existing catalog. Never import them as new builds. */

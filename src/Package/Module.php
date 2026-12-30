@@ -32,9 +32,6 @@ final readonly class Module
 
     public static function elf(string $data): self
     {
-        if (!str_starts_with($data, "\x7fELF")) {
-            return new self([]);
-        }
         $elf = new Elf($data);
         $fields = self::records($elf->manifest());
         $icon = isset($fields['entry']) ? $elf->icon($fields['entry'][0]) : null;

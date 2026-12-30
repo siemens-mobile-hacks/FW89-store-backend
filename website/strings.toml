@@ -165,6 +165,7 @@ text = { en = "There is no such page.", ru = "Такой страницы нет
 home = { en = "Go to the start page", ru = "На главную" }
 
 [js]
+results = { en = "Back to results", ru = "К результатам" }
 commit = { en = "Build {commit}, as About shows it on the phone", ru = "Сборка {commit}, так она указана в телефоне" }
 mb = { en = "{n} MB", ru = "{n} МБ" }
 kb = { en = "{n} KB", ru = "{n} КБ" }
@@ -193,7 +194,7 @@ file_java = { en = "Java games and apps", ru = "Java-игры и приложе�
 app_count = { en = "Apps for the {phone}: {n}", ru = "Приложений для {phone}: {n}" }
 app_nothing = { en = "No app matches. Try a shorter word.", ru = "Ничего не найдено. Попробуйте слово короче." }
 app_none = { en = "There are no apps for the {phone} yet.", ru = "Приложений для {phone} пока нет." }
-app_other_phone = { en = "The store does not offer this app for the {phone}.", ru = "В магазине нет этого приложения для {phone}." }
+app_other_phone = { en = "The store does not offer “{name}” for the {phone}.", ru = "В магазине нет приложения «{name}» для {phone}." }
 app_missing = { en = "There is no such app in the store.", ru = "Такого приложения в магазине нет." }
 app_version = { en = "Version {version}, {size}", ru = "Версия {version}, {size}" }
 screenshot = { en = "{title}, screenshot {n}", ru = "{title}, снимок экрана {n}" }

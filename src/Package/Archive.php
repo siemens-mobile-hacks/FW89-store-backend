@@ -82,6 +82,12 @@ final class Archive
             $fields[$key][] = $value;
         }
         $this->fields = $fields;
+        if (!$firmware) {
+            if ($embedded && isset($fields['pkg'])) {
+                throw new \RuntimeException('Nested collections are unsupported');
+            }
+            PackagePayload::verify($this, $path);
+        }
     }
 
     public function read(string $member): string
@@ -118,9 +124,6 @@ final class Archive
             throw new \RuntimeException('Invalid package name or format');
         }
         \Store\Version::number($version);
-        foreach ($f['res'] ?? [] as $res) {
-            $this->size('share/'.$res);
-        }
         $members = array_merge($f['elf'] ?? [], $f['bin'] ?? [], $f['pkg'] ?? []);
         if ((!$members && empty($f['res'])) || array_any($members, fn ($member) => !$this->size($member))) {
             throw new \RuntimeException('Missing or empty package contents');

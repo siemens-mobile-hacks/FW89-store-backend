@@ -117,9 +117,12 @@ figcaption { margin-top: 8px; color: var(--quiet); font-size: 13px; line-height:
 .icon.large svg { width: 40px; height: 40px; }
 .search { flex: 1 1 280px; }
 .search input { width: 100%; }
+.app-controls { justify-content: space-between; }
+.app-controls select { min-width: 120px; }
 .back { display: inline-flex; align-items: center; min-height: 44px; margin-top: 24px; }
 .app { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; padding: 8px 0 32px; }
-.app > div { flex: 1 1 260px; }
+.app > div { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; }
+.app .go { max-width: 100%; overflow-wrap: anywhere; }
 .app h1, .app p { margin: 0; }
 .screens { display: flex; flex-wrap: wrap; gap: 24px; padding-bottom: 32px; }
 .description-full { white-space: pre-line; max-width: 620px; margin-bottom: 32px; }

@@ -92,6 +92,7 @@ final class LogsTest extends StoreTestCase
                 [$text],
                 [$log, $text, $text],
                 [$log, ['other', 'x']],
+                [$log, ['Description', 'x']],
                 [$log, ['description', "\xff"]],
                 [$log, ['description', ' ']],
             ] as $fields

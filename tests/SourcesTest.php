@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Store\Tests;
 
+use Store\Build\BuildSelection;
 use Store\Build\PrepareApps;
-use Store\Build\Sources;
+use Store\Build\SourceRegistry;
 use Store\Build\Toolchain;
 use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Process\Process;
@@ -38,7 +39,13 @@ final class SourcesTest extends StoreTestCase
                 'unselected' => ['repository' => './offline', 'ref' => 'main'],
             ],
         ]));
-        $source = Sources::read($path)->apps['chat'];
+        $registry = SourceRegistry::read($path);
+        $source = $registry->apps['chat'];
+        $selection = BuildSelection::resolve($registry, ['chat'], [], false, false);
+        self::assertSame([$source + ['id' => 'chat']], $selection->projects);
+        $prebuilt = BuildSelection::resolve($registry, ['chat'], ["$repo/input.pkg89"], true, false);
+        self::assertSame([], $prebuilt->projects);
+        self::assertSame(['chat' => "$repo/input.pkg89"], $prebuilt->packages);
         self::assertSame($repo, $source['repository']);
         $tools = new Toolchain($this->root, 1);
         mkdir("$this->root/tools/sdk", 0700, true);
@@ -66,7 +73,7 @@ final class SourcesTest extends StoreTestCase
         $file = "$this->root/sources.json";
         file_put_contents($file, '{"fw89":{"repository":"./","ref":"--upload-pack"},"apps":{}}');
         $this->expectExceptionMessage('Expected repository and ref');
-        Sources::read($file);
+        SourceRegistry::read($file);
     }
 
     public function testBadSecondPlatformDoesNotWriteFirst(): void

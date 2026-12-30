@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Store\Publishing;
 
-use Store\Catalog\Search;
+use Store\Catalog\AppIndex;
 use Store\Platform;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\Finder\Finder;
@@ -39,53 +39,37 @@ final class Publisher
         $work = "$public/.stage-".bin2hex(random_bytes(8));
         $fs->mkdir($work, 0700);
         try {
-            $counts = $selected === null
-                ? $this->build($uploads, $work)
-                : [0, $this->updateApps("$public/v1/apps.json", $uploads, $work, $selected)];
+            $scanner = new Scanner($uploads, $work);
+            mkdir("$work/v1");
+            $published = $selected === null ? [] : $this->publishedApps("$public/v1/apps.json");
+            $apps = AppIndex::merge($scanner->scan('apps', $selected), $published);
+            $this->feed("$work/v1/apps.json", ['apps' => $apps, 'platforms' => array_keys(Platform::MODELS)]);
+            $releases = $selected === null ? $this->buildReleases($scanner, $work) : 0;
             $this->install($work, $public, $fs, $selected !== null);
 
-            return $counts;
+            return [$releases, count($apps)];
         } finally {
             $fs->remove($work);
             fclose($lock);
         }
     }
 
-    /** Carry forward already published entries without republishing other uploads or firmware. */
-    private function updateApps(string $index, string $uploads, string $work, array $selected): int
+    private function publishedApps(string $index): array
     {
-        $apps = [];
-        if (is_file($index)) {
-            $feed = json_decode(file_get_contents($index), flags: JSON_THROW_ON_ERROR);
-            if (($feed->schema ?? null) !== 1 || !is_array($feed->apps ?? null)) {
-                throw new \RuntimeException("Invalid current catalog $index");
-            }
-            // Keep nested JSON objects such as empty translation maps intact.
-            $apps = array_map(fn (object $app) => (array) $app, $feed->apps);
+        if (!is_file($index)) {
+            return [];
         }
-        foreach (new Scanner($uploads, $work)->scan('apps', $selected) as $entry) {
-            $key = array_find_key($apps, fn ($old) => $old['name'] === $entry['name']
-                && $old['version'] === $entry['version']
-                && $old['platforms'] === $entry['platforms']
-                && $old['sdk_min'] === $entry['sdk_min']);
-            if ($key !== null && $apps[$key]['sha256'] !== $entry['sha256']) {
-                throw new \RuntimeException('Published package contents changed. Increase the application version');
-            }
-            $apps[$key ?? count($apps)] = $entry;
+        $feed = json_decode(file_get_contents($index), flags: JSON_THROW_ON_ERROR);
+        if (($feed->schema ?? null) !== 1 || !is_array($feed->apps ?? null)) {
+            throw new \RuntimeException("Invalid current catalog $index");
         }
-        usort($apps, Search::byTitle(...));
-        mkdir("$work/v1");
-        $this->feed("$work/v1/apps.json", ['apps' => $apps, 'platforms' => array_keys(Platform::MODELS)]);
 
-        return count($apps);
+        // Preserve nested JSON objects such as empty translation maps.
+        return array_map(fn (object $app) => (array) $app, $feed->apps);
     }
 
-    private function build(string $uploads, string $work): array
+    private function buildReleases(Scanner $scanner, string $work): int
     {
-        $scanner = new Scanner($uploads, $work);
-        mkdir("$work/v1");
-        $apps = $scanner->scan('apps');
-        $this->feed("$work/v1/apps.json", ['apps' => $apps, 'platforms' => array_keys(Platform::MODELS)]);
         $site = [];
         foreach (['one-offs', ...self::CHANNELS] as $channel) {
             $rows = $scanner->scan($channel);
@@ -104,7 +88,7 @@ final class Publisher
         $this->feed("$work/v1/firmware.json", ['releases' => $site]);
         Website::build("$work/site");
 
-        return [count($site), count($apps)];
+        return count($site);
     }
 
     private function channel(string $dir, array $releases): void

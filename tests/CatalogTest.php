@@ -32,6 +32,63 @@ final class CatalogTest extends StoreTestCase
         self::assertSame([], $search('page=3&limit=1'));
     }
 
+    public function testScreenVariantsSurviveSelectedUpdates(): void
+    {
+        $dir = "$this->uploads/apps/chat";
+        foreach (['132x176', '130x130'] as $screen) {
+            $path = "$dir/$screen.pkg89";
+            $this->app($path, listing: "platforms=sgold\nscreens=$screen\n");
+        }
+        self::assertSame([0, 2], $this->publish());
+        file_put_contents("$dir/130x130.json", '{"description":"Small"}');
+        self::assertSame([0, 2], (new \Store\Publishing\Publisher())->publish($this->root, [$path]));
+        $index = $this->feed('apps');
+        $query = 'name=chat&platform=sgold&screen=';
+        self::assertSame('Small', Search::search($index, $query.'130x130')['apps'][0]['description']);
+        self::assertSame('', Search::search($index, $query.'132x176')['apps'][0]['description']);
+        $missing = Search::search($index, $query.'128x160');
+        self::assertSame([], $missing['apps']);
+        self::assertCount(2, $missing['targets']);
+        self::assertCount(2, Search::search($index, 'name=chat')['apps']);
+        self::assertArrayNotHasKey('targets', Search::search($index, ''));
+        $this->publish();
+        self::assertSame($index, $this->feed('apps'));
+    }
+
+    public function testDuplicateBuildWithReorderedTargetsIsRejected(): void
+    {
+        $dir = "$this->uploads/apps";
+        $this->app("$dir/first.pkg89", '1', listing: "screens=132x176,130x130\n");
+        $this->app("$dir/other.pkg89", '1.0', listing: "screens=130x130,132x176\n");
+        $this->refused('Duplicate app build');
+    }
+
+    public function testBlockIntegrityForCatalogPackagesAndCollections(): void
+    {
+        $file = "$this->uploads/apps/chat.pkg89";
+        $data = str_repeat('a', 32768).'b';
+        $manifest = "fw89-package=2\nname=chat\nversion=1\nres=data\nlength=32769\n";
+        $checks = hash('sha256', substr($data, 0, 32768), true).hash('sha256', 'b', true);
+        $valid = ['manifest' => $manifest, 'checksums' => $checks, 'share/data' => $data];
+        $this->zip($file, $valid);
+        self::assertSame([0, 1], $this->publish());
+        $index = $this->feed('apps');
+        $this->zip($file, ['manifest' => str_replace('32769', '32768', $manifest)] + $valid);
+        $this->refused('Member size mismatch');
+        $this->zip($file, $valid + ['extra' => 'data']);
+        $this->refused('inventory mismatch');
+        $this->zip($file, ['share/data' => $data] + $valid);
+        $this->refused('sequential ZIP');
+        $bad = $this->zip($file, array_replace($valid, ['share/data' => str_repeat('a', 32769)]));
+        $this->refused('Block checksum mismatch');
+        $this->zip($file, [
+            'manifest' => "fw89-package=2\nname=chat\nversion=1\npkg=inner.pkg89\n",
+            'inner.pkg89' => $bad,
+        ]);
+        $this->refused('Block checksum mismatch');
+        self::assertSame($index, $this->feed('apps'));
+    }
+
     public function testCollectionBounds(): void
     {
         $one = $this->app("$this->root/one.pkg89", '1', '0.71', "sdk-max=0.91\n");
@@ -50,11 +107,11 @@ final class CatalogTest extends StoreTestCase
     public function testMetadataTranslationsAndWithdrawal(): void
     {
         $base = "$this->uploads/apps/chat";
-        $this->zip("$base.pkg89", [
-            'manifest' => "fw89-package=2\nname=chat\nversion=1\nicon=3\ndescription=Read\ndescription=\ndescription=Bücher\nelf=a.elf\n",
-            'a.elf' => 'data',
-            'catalog.json' => '{"icon":30}',
-        ]);
+        $this->app("$base.pkg89", listing: "icon=3\ndescription=Read\ndescription=\ndescription=Bücher\n");
+        $zip = new \ZipArchive();
+        self::assertTrue($zip->open("$base.pkg89"));
+        $zip->addFromString('catalog.json', '{"icon":30}');
+        $zip->close();
         mkdir("$base.screenshots");
         $png = "\x89PNG\r\n\x1a\nexample";
         file_put_contents("$base.screenshots/01.png", $png);
@@ -88,6 +145,15 @@ final class CatalogTest extends StoreTestCase
         $this->publish();
         self::assertSame([], $this->feed('apps')['apps']);
         self::assertFileExists($this->public.$item['url']);
+    }
+
+    public function testUnreadableLegacyModuleIsRejected(): void
+    {
+        $this->zip("$this->uploads/apps/demo.pkg89", [
+            'manifest' => "fw89-package=2\nname=demo\nversion=1\nelf=a.elf\n",
+            'a.elf' => 'data',
+        ]);
+        $this->refused('Expected ARM ELF32');
     }
 
     public function testUnsupportedFormat(): void

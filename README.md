@@ -398,7 +398,10 @@ compatible releases before version selection and pagination. The supported
 screen sizes are 128x160, 130x130, 132x176 and 240x320. A package can specify
 `--screens 130x130,132x176`, or a `screens` array in its listing. With no
 screen restriction the app is available on every panel for its platform.
-Without a platform, builds for different platforms appear as separate entries.
+Without a platform, different platform and screen combinations appear separately.
+Exact `name` lookups also return a top-level `targets` array of platform and screen
+restrictions across all builds of the app. This lets the website show compatible
+phones even if the selected phone has no matching download.
 Filtering happens before pagination. `q` searches only the versions on offer. `page` starts at 1 and defaults to 1.
 `limit` defaults to 10 and accepts 1–50. Invalid parameters return HTTP 400.
 `/v1/apps.json` accepts the same parameters.
@@ -523,6 +526,8 @@ disables that automatic feed. Use a trusted HTTPS server. The hashes provide
 integrity checks and content addressing. The phone trusts the selected
 publisher and has no independent signature or rollback counter.
 
+Publication checks the ZIP member order, lengths and block hashes of prelinked
+apps and resource packages using the same checks as system updates.
 The manual catalog accepts v2 packages. Rebuild unpublished v1 uploads before
 switching the publisher. A catalog item can include `newer_sdk` and
 `newer_version` when a newer build for that display requires newer firmware.

@@ -163,7 +163,7 @@ final readonly class Toolchain
         $fs = new Filesystem();
         $fs->mkdir(dirname($tree), 0700);
         $this->fetch($source, $ref, $tree);
-        $project = Project::read($tree);
+        $project = AppManifest::read($tree);
         if ($expected !== null && $project->name !== $expected) {
             throw new \RuntimeException("Expected $expected in $source, got $project->name");
         }

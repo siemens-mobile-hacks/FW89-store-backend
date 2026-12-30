@@ -7,7 +7,7 @@ namespace Store\Build;
 use Store\Platform;
 
 /** Store fields from the same source revision that produced the package. */
-final readonly class Project
+final readonly class AppManifest
 {
     private function __construct(public string $name, private array $data, private string $root)
     {

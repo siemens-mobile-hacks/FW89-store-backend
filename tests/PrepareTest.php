@@ -189,6 +189,10 @@ final class PrepareTest extends StoreTestCase
         self::assertSame(1, $run());
         self::assertCount(3, glob("$out/chat/*.pkg89"));
         self::assertSame(0, $run());
+        $save('1');
+        $this->app($app, '1', '0.104', '', 'b');
+        self::assertSame(0, $run());
+        $this->app($app, '1.10', '0.104', '', 'c');
         $this->inventory($built, '1.10', ['platforms' => ['sgold']]);
         self::assertSame(0, $run());
         self::assertStringContainsString('not built now', $output->fetch());

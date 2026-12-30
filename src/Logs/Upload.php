@@ -46,10 +46,10 @@ final readonly class Upload
     // Read the two fields directly so that duplicate names are rejected, including file fields.
     private static function form(string $type, string $body): array
     {
-        if (!preg_match('/;\s*boundary="?([^";\r\n]{1,70})"?/i', $type, $m)) {
+        if (!preg_match('/;\s*boundary=("[^"\r\n]{1,70}"|[^";\s]{1,70})\s*(?:;|$)/i', $type, $m)) {
             throw new HttpException(400, 'Bad Content-Type');
         }
-        $boundary = preg_quote($m[1], '~');
+        $boundary = preg_quote(trim($m[1], '"'), '~');
         $parts = preg_split('~(?:^|\r\n)--'.$boundary.'(?:--(?:\r\n)?$|\r\n)~D', $body, 5);
         if (count($parts) !== 4 || $parts[0] !== '' || $parts[3] !== '') {
             throw new HttpException(400, 'Expected logs and description once each');
@@ -60,10 +60,11 @@ final readonly class Upload
             if (
                 count($pair) !== 2
                 || !preg_match(
-                    '/^Content-Disposition:\s*form-data;[^\r\n]*?\bname="(logs|description)"/im',
+                    '/^Content-Disposition:\s*form-data;[^\r\n]*?\bname="([^"\r\n]+)"/im',
                     $pair[0],
                     $m,
                 )
+                || !in_array($m[1], ['logs', 'description'], true)
                 || isset($fields[$m[1]])
             ) {
                 throw new HttpException(400, 'Expected logs and description once each');

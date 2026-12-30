@@ -12,11 +12,8 @@ use Store\Version;
 final class Listing
 {
     /** Combine SDK bounds across every module, including packages inside collections. */
-    public static function embedded(Archive $package, int $depth = 0): array
+    public static function embedded(Archive $package): array
     {
-        if ($depth > 16) {
-            throw new \RuntimeException('Excessive package nesting');
-        }
         $fields = $package->fields;
         $low = $fields['sdk-min'] ?? [];
         // Prelinked modules need the v2 installer, even if every API they call is older.
@@ -26,7 +23,9 @@ final class Listing
         $high = $fields['sdk-max'] ?? [];
         $info = [];
         foreach ($fields['pkg'] ?? [] as $member) {
-            $child = self::embedded(new Archive($package->read($member), true), $depth + 1);
+            $nested = new Archive($package->read($member), true);
+            $nested->package();
+            $child = self::embedded($nested);
             $low[] = $child['sdk_min'];
             $high[] = $child['sdk_max'];
         }

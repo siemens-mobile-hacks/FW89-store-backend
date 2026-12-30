@@ -45,10 +45,23 @@
       else url.searchParams.delete(key);
     }
     history.replaceState(null, '', url);
-    languages();
+    navigation();
   }
 
-  function languages() {
+  function navigation() {
+    // Carry a linked model through the whole visit, even with storage disabled.
+    for (const a of $$('a[href^="/"]:not([data-language]):not([download])')) {
+      const url = new URL(a.href);
+      url.searchParams.set('phone', phone.name);
+      if (a.hasAttribute('data-back')) {
+        const q = new URLSearchParams(location.search).get('q');
+        if (q) {
+          url.searchParams.set('q', q);
+          a.textContent = t('results');
+        }
+      }
+      a.href = url.pathname + url.search + url.hash;
+    }
     for (const a of $$('[data-language]')) {
       const path = location.pathname.replace(/^\/ru(?=\/|$)/, '') || '/';
       a.href = (a.lang === 'ru' ? '/ru' : '') + path + location.search + location.hash;
@@ -187,8 +200,17 @@
   async function apps() {
     const form = $('[data-search]'), list = $('[data-apps]'), count = $('[data-count]'), more = $('[data-more]');
     form.q.value = new URLSearchParams(location.search).get('q') || '';
-    let number = 0, last = 1;
+    const loading = count.textContent;
+    let number = 0, last = 1, wait;
+    function reset() {
+      clearTimeout(wait);
+      ++number;
+      list.replaceChildren();
+      count.textContent = loading;
+      more.hidden = true;
+    }
     async function load(next) {
+      more.disabled = true;
       const own = ++number;
       const q = form.q.value.trim();
       let result;
@@ -201,56 +223,74 @@
       }
       // An answer to older text must not replace a newer one.
       if (own !== number) return;
+      more.disabled = false;
       last = next;
-      const rows = result.apps.map((a) => el('li', {}, el('a', { href: `${root}/apps/${a.name}?phone=${phone.name}` }, icon(a.icon),
+      const params = new URLSearchParams({ phone: phone.name });
+      if (q) params.set('q', q);
+      const rows = result.apps.map((a) => el('li', {}, el('a', { href: `${root}/apps/${a.name}?${params}` }, icon(a.icon),
         el('span', { class: 'text' },
           el('span', { class: 'name' }, el('b', {}, a.title), el('span', { class: 'small nowrap' }, `${a.version}, ${size(a.size)}`)),
           el('span', { class: 'description' }, a.description)))));
-      if (next === 1) list.replaceChildren(...rows);
-      else list.append(...rows);
+      list.append(...rows);
       more.hidden = list.children.length >= result.total;
       count.textContent = result.total ? t('app_count', { n: result.total, phone: phone.name })
         : t(q ? 'app_nothing' : 'app_none', { phone: phone.name });
     }
-    changed = () => load(1);
-    let wait;
-    form.q.addEventListener('input', () => {
-      clearTimeout(wait);
-      wait = setTimeout(() => { address({ q: form.q.value.trim() }); load(1); }, 200);
-    });
-    form.addEventListener('submit', (event) => { event.preventDefault(); clearTimeout(wait); address({ q: form.q.value.trim() }); load(1); });
+    function search(delay = 0) {
+      reset();
+      address({ q: form.q.value.trim() });
+      if (delay) wait = setTimeout(() => load(1), delay);
+      else load(1);
+    }
+    changed = search;
+    form.q.addEventListener('input', () => search(200));
+    form.addEventListener('submit', (event) => { event.preventDefault(); search(); });
     more.addEventListener('click', () => load(last + 1));
     await load(1);
   }
 
   async function app() {
-    const name = decodeURIComponent(location.pathname.split('/').pop());
-    const state = $('[data-state]'), box = $('[data-app]');
+    const state = $('[data-state]'), box = $('[data-app]'), supported = $('[data-supported]');
+    const loading = state.textContent, originalTitle = document.title;
+    let name;
+    try { name = decodeURIComponent(location.pathname.split('/').pop()); }
+    catch { state.textContent = t('app_missing'); return; }
     let number = 0;
     changed = async () => {
       const own = ++number;
-      let found, elsewhere;
+      box.hidden = supported.hidden = true;
+      $('[data-download]').removeAttribute('href');
+      state.hidden = false;
+      document.title = originalTitle;
+      state.textContent = loading;
+      let result;
       try {
-        [found] = (await catalog({ ...here(), name })).apps;
-        if (!found) [elsewhere] = (await catalog({ name })).apps;
+        result = await catalog({ ...here(), name });
       } catch (error) {
         console.error(error);
-        if (own === number) { state.textContent = t('failed'); state.hidden = false; }
+        if (own === number) state.textContent = t('failed');
         return;
       }
       if (own !== number) return;
-      const shown = found || elsewhere;
-      state.hidden = Boolean(found);
-      state.textContent = found ? '' : t(shown ? 'app_other_phone' : 'app_missing', { phone: phone.name });
-      box.hidden = !shown;
-      if (!shown) return;
+      const targets = result.targets ?? result.apps;
+      const names = phones.filter((p) => targets.some((target) =>
+        (!target.platforms.length || target.platforms.includes(p.platform)) &&
+        (!target.screens.length || target.screens.includes(p.screen)))).map((p) => p.name).join(', ');
+      const [shown] = result.apps;
+      if (!shown) {
+        state.textContent = t(names ? 'app_other_phone' : 'app_missing', { name, phone: phone.name });
+        supported.hidden = !names;
+        supported.textContent = t('fact_phones') + ': ' + names;
+        return;
+      }
+      state.hidden = true;
+      box.hidden = false;
       document.title = `${shown.title} - FW89`;
       $('[data-icon]').replaceChildren(icon(shown.icon, true));
       $('[data-title]').textContent = shown.title;
       $('[data-version]').textContent = t('app_version', { version: shown.version, size: size(shown.size) });
       const file = { ...shown, name: `${shown.name}-${shown.version}.pkg89` };
       const button = $('[data-download]');
-      button.hidden = !found;
       button.href = link(file);
       button.download = file.name;
       button.textContent = t('download_file', { name: file.name });
@@ -262,8 +302,6 @@
         return img;
       }));
       $('[data-store]').hidden = !phone.store;
-      const names = phones.filter((p) => (!shown.platforms.length || shown.platforms.includes(p.platform))
-        && (!shown.screens.length || shown.screens.includes(p.screen))).map((p) => p.name).join(', ');
       const facts = [['fact_phones', names], ['fact_package', shown.name]];
       if (shown.sdk_min) facts.push(['fact_sdk', t('sdk_min', { sdk: shown.sdk_min })]);
       if (shown.sdk_max) facts.push(['fact_sdk_max', shown.sdk_max]);
@@ -341,7 +379,7 @@
     $('[data-again]').addEventListener('click', () => { form.reset(); form.hidden = false; sent.hidden = true; form.description.focus(); });
   }
 
-  languages();
+  navigation();
   selects();
   ({ index: home, firmware, apps, app, install, logs })[page]?.();
 })();

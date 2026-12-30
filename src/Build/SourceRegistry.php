@@ -7,7 +7,7 @@ namespace Store\Build;
 use Symfony\Component\Filesystem\Path;
 
 /** Trusted repositories selected by the store maintainer. */
-final readonly class Sources
+final readonly class SourceRegistry
 {
     private function __construct(public array $firmware, public array $apps)
     {
