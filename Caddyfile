@@ -1,0 +1,13 @@
+{
+	admin off
+	auto_https off
+	frankenphp {
+		php_ini enable_post_data_reading Off
+	}
+}
+
+:8000 {
+	root * {$HTTP_ROOT:/app/http}
+	rewrite * /index.php
+	php_server
+}

@@ -1,0 +1,25 @@
+name: fw89-store-build
+services:
+  toolchain:
+    build: ${FW89_PATH:-../FW89}
+  store:
+    build: {context: ., target: cli}
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile.builder
+      additional_contexts:
+        toolchain: service:toolchain
+        store: service:store
+    user: "${STORE_USER:-1000:1000}"
+    environment:
+      BUILD_JOBS: ${BUILD_JOBS:-6}
+      TERM: dumb
+    volumes:
+      - ${FW89_PATH:-../FW89}:/source/FW89:ro
+      - ${TELEGRAM_PATH:-../fw89-telegram}:/source/telegram:ro
+      - ./.build:/app/.build
+      - ./uploads:/app/uploads
+      - ./public:/app/public
+      - ./listings:/app/listings:ro
+      - ./website:/app/website:ro

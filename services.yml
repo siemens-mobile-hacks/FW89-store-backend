@@ -8,7 +8,6 @@ services:
 
   logs:
     build: .
-    command: ["gunicorn", "--no-control-socket", "--bind=0.0.0.0:8000", "--workers=1", "logs:application"]
     restart: unless-stopped
     networks: [backend]
     # The owner of ./logs on the host.
@@ -30,3 +29,18 @@ services:
     volumes:
       - ./public:/srv/fw89:ro
       - ./default.conf:/etc/nginx/conf.d/default.conf:ro
+
+  cli:
+    build: {context: ., target: cli}
+    profiles: [tools]
+    user: "${STORE_USER:-1000:1000}"
+    network_mode: none
+    volumes:
+      - ./uploads:/app/uploads
+      - ./public:/app/public
+      - ./website:/app/website:ro
+
+  test:
+    build: {context: ., target: test}
+    profiles: [tools]
+    network_mode: none

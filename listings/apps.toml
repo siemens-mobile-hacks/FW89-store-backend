@@ -1,4 +1,4 @@
-# What the store says about each package of an FW89 build (prepare_apps.py).
+# What the store says about each package of an FW89 build (store:prepare).
 #   en, ru        the description
 #   ru_title      the title in Russian. FW89's own name in assets/strings/ru.toml where it has one
 #   icon          FW89_ICON_* below 100, for a package that has none of its own

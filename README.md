@@ -2,36 +2,37 @@
 
 Public firmware and app downloads for [FW89](https://github.com/siemens-mobile-hacks/FW89/)
 at https://fw89.siepatch.dev, as a website and as the API of the phone's App store.
-A Python 3.11+ script on the host reads the ZIP manifests, validates the uploads
-and generates files for nginx. There is no database. The website is described in
-[website/README.md](website/README.md). Phones can
-send their logs, which stay private ([Phone logs](#phone-logs)).
+Symfony handles the API and the maintenance commands. FrankenPHP serves the
+catalog and private log uploads in separate containers. nginx serves the generated
+[website](website/README.md), feeds and resumable downloads. The store has no database.
+Composer installs locked dependencies during the Docker build.
 
 ## Local Docker store
 
-Open [the website](http://127.0.0.1:8089/) or
-[the catalog](http://127.0.0.1:8089/v1/apps) that the phones read.
-A new checkout has no releases. Only phone logs are uploaded over HTTP.
-Maintainers publish packages from the host filesystem.
-
-Run from the backend checkout with Python 3.11+, Docker and Compose v2.
-Use `sudo docker` if the account needs it. Run the publisher as the checkout owner.
+Use Docker with Compose v2 and BuildKit. Run these commands from the checkout.
+Create the bind mount directories as the account that maintains the store. If
+your UID and GID differ from 1000, set both `STORE_USER` and `LOGS_USER` in
+`.env` to the values from `id -u` and `id -g`, for example `1001:1001`.
 
 ```sh
-./publish.py
+mkdir -p uploads public
 install -d -m 700 logs
-sudo docker compose -f compose.local.yml up -d --build
-sudo docker compose -f compose.local.yml ps
+docker compose -f compose.local.yml run --rm --build cli store:publish
+docker compose -f compose.local.yml up -d --build
 curl -fsS 'http://127.0.0.1:8089/v1/apps?platform=sgold2-240x320&sdk=0.103'
-sudo docker compose -f compose.local.yml logs --tail 30
 ```
 
-If your UID or GID differs from 1000, set `LOGS_USER=uid:gid` in `.env`
-using the numbers from `id -u` and `id -g`. Set `STORE_PORT` there to change
-the local port. No proxy or certificate is needed. Use
-`sudo docker compose -f compose.local.yml down` to stop and remove the
-containers. The files stay on the host. Repeat the up command to restart.
-Stop the local stack before switching the same checkout to production.
+Open [the website](http://127.0.0.1:8089/) or [the catalog](http://127.0.0.1:8089/v1/apps).
+A new checkout starts with empty feeds. Only phone logs are uploaded over HTTP.
+The publisher requires v2 packages, including firmware bundles. For an existing
+store with v1 uploads, keep the generated public directory and rebuild or
+withdraw the obsolete inputs before publishing. Validation failures preserve
+the existing feeds.
+
+Set `STORE_PORT` in `.env` to change the port. Stop the stack with
+`docker compose -f compose.local.yml down` before switching to production.
+The host keeps the files. The single-use CLI and test containers stay out of
+the running server stack.
 
 From another computer, run `ssh -N -L 8089:127.0.0.1:8089 user@server`
 and open the local catalog link there. The phone client uses
@@ -41,45 +42,51 @@ open it in Files and choose Install. In the phone terminal, use `packages`
 to list installed packages and `uninstall calculator.pkg89` to remove one.
 Delisting on the server leaves installed copies alone.
 
-### Restarting Docker in the /workspace sandbox
-
-Skip this on ordinary Docker hosts. This sandbox has no systemd and cannot
-mount Docker overlay layers on its root filesystem. Its Docker images and
-containers use a temporary memory filesystem. After a sandbox reboot, if
-`sudo docker info` fails because the daemon is down, run the following once
-and then repeat the local startup commands above. Store data stays in the
-checkout. Rebuilding images needs network access.
+## Development and tests
 
 ```sh
-sudo mkdir -p /run/fw89-docker
-mountpoint -q /run/fw89-docker || sudo mount -t tmpfs -o size=1g,mode=710 tmpfs /run/fw89-docker
-sudo sh -c 'nohup dockerd --data-root=/run/fw89-docker >/run/fw89-dockerd.log 2>&1 </dev/null &'
-sleep 3
-sudo docker info
+docker compose -f compose.local.yml run --rm --build test
+docker compose -f compose.local.yml run --rm --build cli list store
 ```
+
+The test image runs PHP syntax checks, Symfony container lint and PHPUnit.
+It uses temporary stores and has no production data mounts. Run the test
+command after editing code. Rebuild the server containers after code or
+dependency changes. Changes in `website/` only need a publish.
+
+| Location | Responsibility |
+| --- | --- |
+| `src/Controller`, `src/Catalog`, `src/Logs` | HTTP endpoints, catalog selection and private log storage |
+| `src/Command`, `src/Build` | Symfony Console commands and the FW89 build adapter |
+| `src/Package`, `src/Release` | ZIP, ELF, prelinked module and automatic update validation |
+| `src/Publishing` | Firmware targets, installers, feeds, website and staged publication |
+| `config/`, `http/`, `Caddyfile`, `default.conf` | Symfony, FrankenPHP and nginx configuration |
 
 ## Update FW89's own apps
 
+The optional builder uses the sibling FW89 project's Dockerfile for the
+cross-compiler and SDK. It requires Compose with additional build contexts,
+a trusted `../FW89` clone with its submodules initialized, and optionally
+`../fw89-telegram`. Set `FW89_PATH`, `TELEGRAM_PATH` and `BUILD_JOBS` in
+`.env` to override the paths or the default six build jobs. The source mounts
+are read-only. Use `--no-telegram` to skip Telegram. Its default build embeds
+the API ID and hash from `../fw89-telegram/.env` in the publicly readable package.
+
 ```sh
-./rebuild_apps.py --dry-run   # build, and only say what would change
-./rebuild_apps.py             # build, update uploads/apps/ and publish
+mkdir -p .build uploads public
+docker compose -f compose.builder.yml build builder
+docker compose -f compose.builder.yml run --rm builder --rebuild --dry-run
+docker compose -f compose.builder.yml run --rm builder --rebuild
 ```
 
-It builds every app from the `main` branch of `../FW89`, and Telegram from the last commit of
-`../fw89-telegram`, for all three platforms. The builds are in checkouts of its own under
-`.build/`, so uncommitted work never gets into the store. When present, Telegram's API ID and
-hash from `../fw89-telegram/.env` are built in, so its users don't need their own. Anyone can read
-them out of the public package. The first run takes several minutes. Later ones build only what changed.
-Keep `.build/`: a build in a new checkout can put the same functions in another order, and those
-apps then count as changed once.
-
-To include another trusted local Git repository, pass `--app /path/to/app` (repeatable).
-The script clones its committed HEAD and runs the SDK's `fw89pkg.py build`. Custom commands
-execute with the builder's privileges, including on a dry run. Build untrusted repositories
-on a separate isolated worker. The prepare step reads a same-directory `fw89.json` beside
-`<name>.pkg89` or the corresponding FW89 app manifest. It takes the description, translations,
-screen-specific PNGs and store metadata from that project. `listings/apps.toml` supplies
-fallbacks for older trees, library and resource packages. The SDK guide documents the fields.
+The rebuild uses commits from FW89's `main` branch (override with `--ref`) and
+Telegram's current commit. Keep `.build/docker/` for incremental builds and
+per-platform logs. A dry run builds the apps and reports changes without
+writing uploads or publishing. To prepare an already built checkout, run
+`docker compose -f compose.builder.yml run --rm builder --fw89 /source/FW89`.
+This writes to `uploads/apps/` and leaves publication to the CLI. Use container
+paths for `--out` and repeatable `--package` options. For example, mount extra
+packages with `run --rm -v "$PWD/extra:/extra:ro" builder --package /extra/chat.pkg89`.
 
 Only apps whose contents or listing changed are written. ZIP dates don't count, and neither
 does the SDK version alone, as older builds run on newer firmware. The files are named
@@ -96,31 +103,21 @@ does the SDK version alone, as older builds run on newer firmware. The files are
 **A new app** needs an entry in [listings/apps.toml](listings/apps.toml) with its descriptions,
 Russian title and screenshots. Until it has one, the script stops and names it. There is
 nothing else to add for one of FW89's default packages. One that FW89 builds but doesn't
-preinstall is reported as left out: add it to `extra` in `prepare_apps.py`. For an app from
+preinstall is reported as left out: add it in `src/Build/PrepareApps.php`. For an app from
 another repository, build it and pass it with `--package FILE`.
 Agave, FFmpeg and Telegram are left out for SGOLD: a running SGOLD phone doesn't have the
 memory to install the first two, which come with the firmware's install files, and Telegram was
 never tried there. Firmware releases are not touched. Their files come from
-`tools/kit.py --flasher-only` in FW89.
-
-`prepare_apps.py --fw89 DIR [--package FILE]` is the same without the build and the publishing,
-for a checkout that is built already.
+the FW89 flasher kit.
 
 ## Prepare, publish and withdraw an app
 
-Use an existing release `.pkg89`, or package a built FW89 module with the SDK.
-This example uses the sibling FW89 checkout and its 240x320 Calculator build.
-Use your actual module, version and supported platforms. Check the SDK and
-dependencies with `info`. Each package is limited to 8 MiB.
+Use a v2 release package from the FW89 SDK. Check its version, platform,
+SDK bounds and dependencies. Each package is limited to 8 MiB.
 
 ```sh
-tool=../FW89/tools/sdk/fw89pkg.py
-python3 "$tool" pkg --name calculator --version 1.0 --title Calculator \
-  --description "Calculator for FW89" --platforms sgold2-240x320 \
-  -o calculator-1.0.pkg89 ../FW89/build/sgold2-240x320/packages/calculator.elf
-python3 "$tool" info calculator-1.0.pkg89
 mv calculator-1.0.pkg89 uploads/apps/
-./publish.py
+docker compose -f compose.local.yml run --rm --build cli store:publish
 curl -fsS 'http://127.0.0.1:8089/v1/apps?q=calculator'
 ```
 
@@ -130,7 +127,7 @@ commands. Adjust the SSH account and checkout path. Stage the package outside
 
 ```sh
 scp calculator-1.0.pkg89 user@server:fw89-store-backend/
-ssh user@server 'cd fw89-store-backend && mv calculator-1.0.pkg89 uploads/apps/ && ./publish.py'
+ssh user@server 'cd fw89-store-backend && mv calculator-1.0.pkg89 uploads/apps/ && docker compose -f compose.local.yml run --rm --build cli store:publish'
 ```
 
 For an update, keep the manifest name, raise the version and use a new
@@ -142,7 +139,7 @@ sidecar JSON files and `.screenshots` directories too. To withdraw Calculator 1.
 ```sh
 mkdir -p withdrawn
 mv uploads/apps/calculator-1.0.pkg89 withdrawn/
-./publish.py
+docker compose -f compose.local.yml run --rm --build cli store:publish
 ```
 
 Keep withdrawn files private. To withdraw firmware,
@@ -168,8 +165,9 @@ This service exposes no host ports.
 ```sh
 cp .env.example .env
 # Set LETSENCRYPT_EMAIL in .env to your address.
-./publish.py
+mkdir -p public uploads
 install -d -m 700 logs
+docker compose run --rm --build cli store:publish
 docker compose up -d --build
 curl -fsS https://fw89.siepatch.dev/v1/apps
 ```
@@ -179,12 +177,12 @@ To serve an old hostname too, list both, as in
 changed still asks the old one.
 
 Run the first publish as the account that will maintain the uploads. Run
-`python3 -m unittest` to run the tests in temporary directories.
+`docker compose run --rm --build test` to run the tests in temporary directories.
 
 ## Publishing
 
 Upload over SSH to the project directory. Finish all transfers before running
-`./publish.py`. For transfers that may overlap a publish, upload with a `.part`
+`docker compose -f compose.local.yml run --rm --build cli store:publish`. For transfers that may overlap a publish, upload with a `.part`
 suffix and rename when complete. Only trusted maintainers should have write access.
 The web container mounts only the generated output and its configuration, read-only.
 
@@ -245,11 +243,11 @@ assuming the project lives in the deployment user's home directory.
 
 ```sh
 scp bluetooth-fix.upd89 user@fw89.siepatch.dev:fw89-store-backend/uploads/one-offs/
-ssh user@fw89.siepatch.dev 'cd fw89-store-backend && ./publish.py'
+ssh user@fw89.siepatch.dev 'cd fw89-store-backend && docker compose -f compose.local.yml run --rm --build cli store:publish'
 ```
 
 Keep each optional `_Apps.pkg89` beside its matching firmware with the same
-filename stem as produced by FW89's `tools/kit.py`. An orphan bundle aborts
+filename stem as produced by the FW89 kit. An orphan bundle aborts
 publication. The kit uses version 1.0 for different app bundles, so always
 use the link from the selected firmware release. Standalone packages go in
 `uploads/apps/`. Keep older packages under distinct paths to retain them.
@@ -319,7 +317,7 @@ Git hash by itself does not establish an upgrade.
 
 ## App catalog
 
-The shared catalog uses a small Python service behind nginx. It reads the
+The shared catalog uses a Symfony service running on FrankenPHP behind nginx. It reads the
 generated index for each request. Publishing requires no service restart.
 
 ```sh
@@ -375,13 +373,13 @@ see the new version. A collection needs what its most demanding module needs.
 There is no newest SDK unless you set one. Set it on the old version when a new SDK
 breaks it and there is no newer version yet, or phones get a package they refuse to
 install. Both limits can be in the package's manifest (`sdk-min=0.71`, `sdk-max=0.89`,
-written by `fw89pkg.py pkg --sdk-min 0.71 --sdk-max 0.89`). An empty limit
+written by `fw89pkg pkg --sdk-min 0.71 --sdk-max 0.89`). An empty limit
 clears an inferred bound. SDK versions compare numerically, so 0.100 is newer than 0.90.
 
 ### Adding app metadata
 
 Use `--description`, `--icon` (0–99), `--platforms` and `--screens` (comma-separated lists)
-with `fw89pkg.py pkg` or `collect`. Upload only the resulting package.
+with `fw89pkg pkg` or `collect`. Upload only the resulting package.
 The publisher uses the package manifest first, then the first UI module's
 metadata. The fallback icon is FW89_ICON_SQUARES_FOUR (62).
 
@@ -428,13 +426,11 @@ uploads/apps/
 }
 ```
 
-Run `./publish.py` after changing any files. Unknown platforms abort the
+Run `docker compose -f compose.local.yml run --rm --build cli store:publish` after changing any files. Unknown platforms abort the
 refresh. A package without restrictions is listed for every platform, so
 set `platforms` explicitly for platform-specific builds.
 
-The bundled ELF reader in `vendor/elf32.py` comes from FW89's
-`tools/sdk/elf32.py` at 846ec2302 under the MIT license in `vendor/LICENSE`.
-
+The PHP [ELF reader](src/Package/Elf.php) follows the FW89 SDK reader, distributed under the [MIT license](licenses/FW89.txt).
 
 ## System updates
 
@@ -453,7 +449,7 @@ bytes and never overwrite an upload in place. The publisher copies if linking
 is unavailable. After successful publication the hash-named staging files can
 be removed. Keep named inputs to the manual catalog in `uploads/apps/`.
 
-Run `./publish.py`. It verifies the firmware revision, target and digest,
+Run `docker compose -f compose.local.yml run --rm --build cli store:publish`. It verifies the firmware revision, target and digest,
 package hashes, index and decompressed block checksums. It fills in the channel
 and stages downloads before publishing `/v1/PLATFORM/CHANNEL/release.json`.
 The client requests `/files/<sha256>.exports.json` only for firmware changes.

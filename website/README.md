@@ -1,7 +1,7 @@
 # Website
 
-Static pages in English (`/`) and Russian (`/ru/`), made by `publish.py` with
-[`__init__.py`](__init__.py) into `public/site/`. There is no build step or package manager.
+Static pages in English (`/`) and Russian (`/ru/`) are generated into `public/site/`
+by the [website publisher](../src/Publishing/Website.php).
 
 | File | What it holds |
 | --- | --- |
@@ -12,16 +12,21 @@ Static pages in English (`/`) and Russian (`/ru/`), made by `publish.py` with
 | `static/style.css`, `static/fonts/`, `static/img/` | Look. Fonts and colours are those of FW89's 240x320 build |
 | `static/icons.svg` | The icons of the app catalog by their `FW89_ICON_*` number |
 
-After a change run `../publish.py` and `python3 -m unittest` in the parent folder. The tests fail
-for a text without a translation, an unused or missing text, and a phone that `publish.py` doesn't
-know. nginx sends a strict Content-Security-Policy: no inline scripts, styles or outside files.
+Run these commands from the backend checkout after editing the website. The tests
+check translations, template placeholders and phone coverage. nginx applies a strict
+Content Security Policy that allows only same-origin assets and external scripts.
+
+```sh
+docker compose -f compose.local.yml run --rm --build test
+docker compose -f compose.local.yml run --rm --build cli store:publish
+```
 
 `group` in `phones.json` is for SGOLD: `a` has room for all apps in the install files, `b` gets only
 Agave and FFmpeg there, so its owner installs `_Apps.pkg89` and `_Java.pkg89` on the phone.
 `restore` is what the install overwrites, as address and size, in the order to write it back.
 
-A new language needs a column in `strings.toml`, its code in `LANGUAGES` here and in `catalog.py`
-and `api.py`, a link in `layout.html`, a location in `default.conf`, and pictures `*-<code>.png`.
+A new language needs a column in `strings.toml`, support in `Website`, `Listing` and
+`Search`, a link in `layout.html`, a location in `default.conf` and localized pictures.
 
 ## Sources
 

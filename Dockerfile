@@ -1,6 +1,36 @@
-FROM python:3.13-alpine
-RUN pip install --no-cache-dir gunicorn==25.1.0
+FROM dunglas/frankenphp:1-php8.5 AS runtime
 WORKDIR /app
-COPY api.py logs.py ./
+RUN install-php-extensions zip mbstring \
+    && echo 'memory_limit=512M' > "$PHP_INI_DIR/conf.d/store.ini"
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-autoloader
+COPY src/ src/
+COPY licenses/ licenses/
+COPY config/ config/
+COPY bin/ bin/
+COPY http/ http/
+COPY Caddyfile /etc/frankenphp/Caddyfile
+RUN composer dump-autoload --no-dev --classmap-authoritative
+ENV HOME=/tmp XDG_CONFIG_HOME=/tmp/config XDG_DATA_HOME=/tmp/data
 USER 65534:65534
-CMD ["gunicorn", "--no-control-socket", "--bind=0.0.0.0:8000", "--workers=2", "api:application"]
+ENTRYPOINT ["frankenphp"]
+CMD ["run", "--config", "/etc/frankenphp/Caddyfile"]
+
+FROM runtime AS cli
+USER root
+COPY website/ website/
+COPY listings/ listings/
+USER 1000:1000
+ENTRYPOINT ["php", "bin/console"]
+CMD ["store:publish"]
+
+FROM cli AS test
+USER root
+RUN composer install --prefer-dist --no-interaction
+COPY tests/ tests/
+USER 1000:1000
+ENTRYPOINT ["composer"]
+CMD ["test"]
+
+FROM runtime AS web

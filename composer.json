@@ -1,0 +1,31 @@
+{
+    "name": "fw89/store-backend",
+    "description": "FW89 store HTTP API and release publisher",
+    "license": "proprietary",
+    "type": "project",
+    "require": {
+        "php": "^8.4",
+        "ext-mbstring": "*",
+        "ext-zip": "*",
+        "devium/toml": "^1.0",
+        "symfony/console": "^7.4",
+        "symfony/filesystem": "^7.4",
+        "symfony/finder": "^7.4",
+        "symfony/framework-bundle": "^7.4",
+        "symfony/process": "^7.4"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {"psr-4": {"Store\\": "src/"}},
+    "autoload-dev": {"psr-4": {"Store\\Tests\\": "tests/"}},
+    "config": {"sort-packages": true, "platform": {"php": "8.4.0"}},
+    "scripts": {
+        "lint": [
+            "find src tests config http -name '*.php' -print0 | xargs -0 -n1 php -l",
+            "@php -l bin/console",
+            "@php bin/console lint:container"
+        ],
+        "test": ["@lint", "phpunit --no-configuration tests"]
+    }
+}

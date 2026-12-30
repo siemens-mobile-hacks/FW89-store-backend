@@ -1,4 +1,8 @@
 services:
+  cli:
+    extends: {file: services.yml, service: cli}
+  test:
+    extends: {file: services.yml, service: test}
   catalog:
     extends: {file: services.yml, service: catalog}
   logs:
