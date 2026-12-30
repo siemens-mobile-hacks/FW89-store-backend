@@ -9,18 +9,32 @@ use Symfony\Component\Console\Output\BufferedOutput;
 
 final class PrepareTest extends StoreTestCase
 {
+    private function inventory(string $dir, string $version = '1', array $extra = []): void
+    {
+        if (!is_dir("$this->root/packages/chat")) {
+            mkdir("$this->root/packages/chat", 0700, true);
+        }
+        file_put_contents("$dir/store.json", '{"chat.pkg89":"packages/chat/fw89.json"}');
+        file_put_contents("$this->root/packages/chat/fw89.json", json_encode($extra + [
+            'schema' => 1, 'name' => 'chat', 'version' => $version, 'build' => ['firmware' => true],
+            'description' => ['en' => 'Chats', 'ru' => 'Чаты'], 'title' => ['en' => 'Chat', 'ru' => 'Чат'],
+        ]));
+    }
+
     public function testSelectedFirmwareAppSkipsOtherPackagesAndUsesManifest(): void
     {
         $platform = 'sgold2-240x320';
         $built = "$this->root/build/$platform/packages";
         $this->app("$built/chat.pkg89");
-        file_put_contents("$built/packages.txt", "missing.elf\nchat.pkg89\n");
+        file_put_contents("$built/store.json", json_encode([
+            'missing.elf' => 'apps/missing/fw89.json', 'chat.pkg89' => 'apps/chat/fw89.json',
+        ]));
         mkdir("$this->root/apps/chat", 0700, true);
         file_put_contents("$this->root/apps/chat/fw89.json", json_encode([
             'schema' => 1, 'name' => 'chat', 'version' => '1',
             'title' => ['en' => 'Chat', 'ru' => 'Чат'],
             'description' => ['en' => 'Chats', 'ru' => 'Чаты'],
-            'license' => 'MIT', 'authors' => [['name' => 'Alice']],
+            'build' => ['firmware' => true], 'license' => 'MIT', 'authors' => [['name' => 'Alice']],
             'categories' => ['Social'], 'homepage' => 'https://example.org/',
             'screenshots' => ['240x320' => ['large.png'], '132x176' => ['small.png']],
         ]));
@@ -28,7 +42,7 @@ final class PrepareTest extends StoreTestCase
         $out = "$this->uploads/apps";
         mkdir("$out/other", 0700, true);
         file_put_contents("$out/other/other.json", 'unchanged');
-        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $tools = new PrepareApps(new BufferedOutput());
         self::assertSame(1, $tools->update($this->root, [], $out, true, ['chat']));
         self::assertDirectoryDoesNotExist("$out/chat");
         self::assertSame(1, $tools->update($this->root, [], $out, false, ['chat']));
@@ -49,8 +63,8 @@ final class PrepareTest extends StoreTestCase
     {
         $built = "$this->root/build/sgold2-240x320/packages";
         $this->app("$built/chat.pkg89");
-        file_put_contents("$built/packages.txt", "chat.pkg89\n");
-        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $this->inventory($built);
+        $tools = new PrepareApps(new BufferedOutput());
         try {
             $tools->update($this->root, [], "$this->uploads/apps", false, ['chat', 'typo']);
             self::fail('Accepted an unknown app');
@@ -69,7 +83,7 @@ final class PrepareTest extends StoreTestCase
             'platforms' => ['sgold2-132x176'], 'description' => 'Only this app',
         ];
         $save = fn ($fields) => file_put_contents("$this->root/repo/fw89.json", json_encode($fields + $manifest));
-        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $tools = new PrepareApps(new BufferedOutput());
         $run = fn () => $tools->update($this->root, [$path], "$this->uploads/apps", false, []);
         $save([]);
         self::assertSame(1, $run());
@@ -109,9 +123,8 @@ final class PrepareTest extends StoreTestCase
         file_put_contents("$this->uploads/stable/pending.upd89", 'not ready');
         $built = "$this->root/build/$platform/packages";
         $this->app("$built/chat.pkg89", '1', '0.104');
-        file_put_contents("$built/packages.txt", "chat.pkg89\n");
-        file_put_contents("$this->root/apps.toml", "[chat]\nen=\"New\"\nru=\"Новый\"\nru_title=\"Чат\"\n");
-        $tools = new PrepareApps($this->root, new BufferedOutput());
+        $this->inventory($built);
+        $tools = new PrepareApps(new BufferedOutput());
         $run = fn () => $tools->update($this->root, [], $out, false, ['chat']);
         self::assertSame(1, $run());
         self::assertSame(0, $run());
@@ -138,13 +151,13 @@ final class PrepareTest extends StoreTestCase
         $built = "$this->root/build/$platform/packages";
         $app = "$built/chat.pkg89";
         $this->app($app);
-        file_put_contents("$built/packages.txt", "chat.pkg89\n");
-        file_put_contents("$this->root/shot.png", 'first');
-        $toml = "[chat]\nen=\"Chats\"\nru=\"Чаты\"\nru_title=\"Чат\"\nscreenshots=[\"shot.png\"]\n";
-        file_put_contents("$this->root/apps.toml", $toml);
+        $this->inventory($built);
+        file_put_contents("$this->root/shot.png", "\x89PNG\r\n\x1a\nfirst");
+        $save = fn ($version) => $this->inventory($built, $version, ['screenshots' => ['shot.png']]);
+        $save('1');
         $out = "$this->uploads/apps";
         $output = new BufferedOutput();
-        $tools = new PrepareApps($this->root, $output, [$platform => ['el71', '240x320']]);
+        $tools = new PrepareApps($output, [$platform => '240x320']);
         $run = fn ($dry = false) => $tools->update($this->root, [], $out, $dry);
         self::assertSame(1, $run(true));
         self::assertDirectoryDoesNotExist($out);
@@ -152,13 +165,15 @@ final class PrepareTest extends StoreTestCase
         $base = "$out/chat/chat-1-$platform-sdk0.90";
         $hash = hash_file('sha256', "$base.pkg89");
         self::assertSame('Чат', json_decode(file_get_contents("$base.json"))->translations->ru->title);
+        $save('1.10');
         $this->app($app, '1.10', '0.104');
         self::assertSame(0, $run());
         self::assertStringContainsString('but for the number', $output->fetch());
-        file_put_contents("$this->root/shot.png", 'second');
+        file_put_contents("$this->root/shot.png", "\x89PNG\r\n\x1a\nsecond");
         self::assertSame(1, $run());
-        self::assertSame('second', file_get_contents("$base.screenshots/01.png"));
+        self::assertSame("\x89PNG\r\n\x1a\nsecond", file_get_contents("$base.screenshots/01.png"));
         self::assertSame($hash, hash_file('sha256', "$base.pkg89"));
+        $save('1');
         $this->app($app, '1', '0.90', '', 'b');
         try {
             $run();
@@ -166,17 +181,19 @@ final class PrepareTest extends StoreTestCase
         } catch (\RuntimeException $e) {
             self::assertStringContainsString('Increase the application version', $e->getMessage());
         }
+        $save('1');
         $this->app($app, '1', '0.104', '', 'b');
         self::assertSame(1, $run());
+        $save('1.10');
         $this->app($app, '1.10', '0.104', '', 'c');
         self::assertSame(1, $run());
         self::assertCount(3, glob("$out/chat/*.pkg89"));
         self::assertSame(0, $run());
-        file_put_contents("$this->root/apps.toml", $toml."not_on=[\"$platform\"]\n");
+        $this->inventory($built, '1.10', ['platforms' => ['sgold']]);
         self::assertSame(0, $run());
         self::assertStringContainsString('not built now', $output->fetch());
-        file_put_contents("$built/packages.txt", "other.elf\n");
-        $this->expectExceptionMessage('No listing');
+        file_put_contents("$built/store.json", '{"other.elf":"packages/other/fw89.json"}');
+        $this->expectExceptionMessage('missing firmware manifest');
         $run();
     }
 }

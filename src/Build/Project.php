@@ -33,23 +33,19 @@ final readonly class Project
             throw new \RuntimeException("Invalid platforms in $path");
         }
 
-        return new self($name, $data, realpath($root ?? $directory));
+        $base = ($data['build']['firmware'] ?? false) ? ($root ?? $directory) : $directory;
+
+        return new self($name, $data, realpath($base));
     }
 
-    public static function find(string $fw89, string $source, string $name): ?self
+    public static function fromInventory(string $fw89, string $manifest): self
     {
-        $dir = dirname($source);
-        if (is_file("$dir/fw89.json")) {
-            return self::read($dir);
+        $file = realpath("$fw89/$manifest");
+        if (!$file || basename($manifest) !== 'fw89.json' || $file !== "$fw89/$manifest") {
+            throw new \RuntimeException("Invalid or missing firmware manifest $manifest");
         }
-        foreach (["$fw89/apps/$name", "$fw89/apps/organizer/$name"] as $app) {
-            if (is_file("$app/fw89.json")) {
-                return self::read($app, $fw89);
-            }
-        }
-        $submodule = "$fw89/third_party/fw89-$name";
 
-        return is_file("$submodule/fw89.json") ? self::read($submodule) : null;
+        return self::read(dirname($file), $fw89);
     }
 
     public function supports(string $platform): bool

@@ -20,7 +20,7 @@ CMD ["run", "--config", "/etc/frankenphp/Caddyfile"]
 FROM runtime AS cli
 USER root
 COPY website/ website/
-COPY listings/ listings/
+COPY sources.json ./
 USER 1000:1000
 ENTRYPOINT ["php", "bin/console"]
 CMD ["store:publish"]

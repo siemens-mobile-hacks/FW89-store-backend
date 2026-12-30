@@ -1,0 +1,12 @@
+{
+    "fw89": {
+        "repository": "https://github.com/siemens-mobile-hacks/FW89.git",
+        "ref": "main"
+    },
+    "apps": {
+        "telegram": {
+            "repository": "https://github.com/siemens-mobile-hacks/fw89-telegram.git",
+            "ref": "main"
+        }
+    }
+}

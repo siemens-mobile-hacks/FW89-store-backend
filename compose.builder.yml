@@ -20,5 +20,5 @@ services:
       - ./.build:/app/.build
       - ./uploads:/app/uploads
       - ./public:/app/public
-      - ./listings:/app/listings:ro
+      - ./sources.json:/app/sources.json:ro
       - ./website:/app/website:ro

@@ -59,56 +59,63 @@ final readonly class Toolchain
         return $path;
     }
 
+    public static function commit(string $tree): string
+    {
+        return self::run($tree, ['git', 'rev-parse', '--verify', 'HEAD']);
+    }
+
+    private function fetch(string $source, string $ref, string $tree): void
+    {
+        if (!is_dir("$tree/.git")) {
+            self::run($this->cache, ['git', 'init', '-q', $tree]);
+        } elseif (self::run($tree, ['git', 'status', '--porcelain', '--untracked-files=no']) !== '') {
+            throw new \RuntimeException("$tree has local changes");
+        }
+        self::run($tree, ['git', 'config', 'remote.origin.url', $source]);
+        self::run($tree, ['git', 'fetch', '--quiet', '--no-tags', '--depth=1', 'origin', $ref]);
+        self::run($tree, ['git', 'checkout', '--quiet', '--detach', 'FETCH_HEAD']);
+        if (!is_file("$tree/.gitmodules")) {
+            return;
+        }
+
+        self::run($tree, ['git', 'submodule', 'sync']);
+        $git = ['git'];
+        if (is_dir($source)) {
+            // Use the local mirror's pinned submodules, including unpublished commits.
+            $paths = self::run($tree, ['git', 'config', '-f', '.gitmodules', '--get-regexp', '^submodule\..*\.path$']);
+            foreach (explode("\n", $paths) as $line) {
+                [$key, $path] = explode(' ', $line, 2);
+                if (!file_exists("$source/$path/.git")) {
+                    throw new \RuntimeException("Initialize $path in $source first");
+                }
+                self::run($tree, ['git', 'config', substr($key, 0, -4).'url', "$source/$path"]);
+            }
+            array_push($git, '-c', 'protocol.file.allow=always');
+        }
+        self::run($tree, [...$git, 'submodule', 'update', '--init', '--jobs', (string) $this->jobs]);
+    }
+
     public function checkout(string $source, string $ref): string
     {
         $tree = "$this->cache/FW89";
-        $commit = self::run($source, ['git', 'rev-parse', '--verify', '--end-of-options', $ref.'^{commit}']);
-        if (!is_dir($tree)) {
-            self::run($this->cache, ['git', 'init', '-q', $tree]);
-        } elseif (
-            self::run($tree, [
-                'git',
-                'status',
-                '--porcelain',
-                '--untracked-files=no',
-                '--ignore-submodules=none',
-            ]) !== ''
-        ) {
-            throw new \RuntimeException("$tree has local changes");
-        }
-        self::run($tree, ['git', 'fetch', '--quiet', '--no-tags', $source, $commit]);
-        self::run($tree, ['git', 'checkout', '--quiet', '--detach', $commit]);
-        // Borrow the initialized submodules read-only, including unpublished sibling repositories.
-        $paths = self::run($tree, [
-            'git',
-            'config',
-            '-f',
-            '.gitmodules',
-            '--get-regexp',
-            '^submodule\..*\.path$',
-        ]);
-        foreach (explode("\n", $paths) as $line) {
-            [$key, $path] = explode(' ', $line, 2);
-            if (!is_file("$source/$path/.git") && !is_dir("$source/$path/.git")) {
-                throw new \RuntimeException("Initialize $path in $source first");
-            }
-            self::run($tree, ['git', 'config', substr($key, 0, -4).'url', "$source/$path"]);
-        }
-        self::run($tree, [
-            'git',
-            '-c',
-            'protocol.file.allow=always',
-            'submodule',
-            'update',
-            '--init',
-        ]);
+        $this->fetch($source, $ref, $tree);
         $fs = new Filesystem();
         $fs->mkdir("$tree/tmp");
-        // The image exposes compilers and interpreters on PATH. Node resolves
-        // its dependencies relative to each tool in the checked-out tree.
+        // Node resolves modules next to the scripts. Use the builder image or a native toolchain.
         foreach (['tools/fonts/node_modules', 'tools/fw89img/node_modules'] as $dep) {
-            $fs->symlink("/fw89/$dep", "$tree/$dep");
+            foreach (['/fw89', $source, dirname(__DIR__, 3).'/FW89'] as $base) {
+                if (is_dir("$base/$dep")) {
+                    $fs->symlink(realpath("$base/$dep"), "$tree/$dep");
+                    break;
+                }
+            }
         }
+
+        $osmocom = "build/osmocom-src";
+        if (is_dir("$source/$osmocom") && !is_dir("$tree/$osmocom")) {
+            $fs->mirror("$source/$osmocom", "$tree/$osmocom");
+        }
+        self::run($tree, [...self::tool("$tree/tools/telephony/fetch_osmocom")]);
 
         return $tree;
     }
@@ -144,12 +151,22 @@ final readonly class Toolchain
         } while ($jobs);
     }
 
-    public function app(string $source, string $fw89, string $tree, bool $withEnv): string
+    public function app(
+        string $source,
+        string $fw89,
+        string $tree,
+        bool $withEnv,
+        string $ref = 'HEAD',
+        ?string $expected = null,
+    ): string
     {
         $fs = new Filesystem();
         $fs->mkdir(dirname($tree), 0700);
-        self::run($this->cache, ['git', 'clone', '--quiet', '--no-local', '--depth=1', '--', $source, $tree]);
+        $this->fetch($source, $ref, $tree);
         $project = Project::read($tree);
+        if ($expected !== null && $project->name !== $expected) {
+            throw new \RuntimeException("Expected $expected in $source, got $project->name");
+        }
         if ($withEnv) {
             if (!is_file("$source/.env") || file_exists("$tree/.env") || is_link("$tree/.env")) {
                 throw new \RuntimeException('--with-env requires an untracked .env in the source checkout');
