@@ -17,7 +17,7 @@ your UID and GID differ from 1000, set both `STORE_USER` and `LOGS_USER` in
 
 ```sh
 mkdir -p uploads public
-install -d -m 700 logs
+install -d -m 700 logs access-logs
 docker compose -f compose.local.yml run --rm --build cli store:publish
 docker compose -f compose.local.yml up -d --build
 curl -fsS 'http://127.0.0.1:8089/v1/apps?platform=sgold2-240x320&sdk=0.103'
@@ -214,7 +214,7 @@ the external Docker network `nginx-proxy` and handle TLS on ports 80 and 443.
 The proxy forwards to `web:8000`. This stack exposes no host ports.
 
 The production web service trusts `X-Real-IP` from private networks for log
-upload limits. Make sure nginx-proxy overwrites that header. Set `TRUSTED_PROXIES`
+upload limits and [access logs](#access-logs). Make sure nginx-proxy overwrites that header. Set `TRUSTED_PROXIES`
 in `.env` to the proxy's IP or CIDR to narrow that trust on a shared network.
 Local Compose ignores client-supplied forwarding headers.
 
@@ -222,7 +222,7 @@ Local Compose ignores client-supplied forwarding headers.
 cp .env.example .env
 # Set LETSENCRYPT_EMAIL in .env to your address.
 mkdir -p public uploads
-install -d -m 700 logs
+install -d -m 700 logs access-logs
 docker compose run --rm --build cli store:publish
 docker compose up -d --build
 curl -fsS https://fw89.siepatch.dev/v1/apps
@@ -337,6 +337,34 @@ returns them. Fetch them over SSH.
 ```sh
 curl --data-binary @logs.zip -H 'Content-Type: application/zip' https://fw89.siepatch.dev/v1/logs
 ```
+
+## Access logs
+
+The web container writes a line of JSON per request to `access-logs/access.log`, with
+the time, client address, path and query, status and request headers. The phone's store
+client sends its FW89 commit and model as the user agent, as in `FW89/aea5a04 (EL71)`.
+A `+` after the commit marks a build with local changes. Older firmware sends `FW89/0.1`
+from every phone.
+
+This counts the addresses seen per phone and commit (needs `jq`):
+
+```sh
+zcat -f access-logs/access*.log* | jq -r '.request
+  | (.headers["User-Agent"][0] // "") as $agent | select($agent | startswith("FW89/"))
+  | [.client_ip, $agent] | @tsv' | sort -u | cut -f2 | sort | uniq -c | sort -rn
+```
+
+Phones only appear when they contact the store. Addresses are an estimate of users: a
+phone's can change between connections, and an operator can share one among many phones.
+
+- **Kept for 365 days.** The log rotates at 20 MiB. Rotated files are compressed and deleted
+  after `ACCESS_LOG_DAYS`, set in `.env`. The current file stays until it is full.
+- **Private:** the entries hold visitors' addresses and search texts. Only the owner of
+  `access-logs/` can read them, and no URL returns them. The web container runs as
+  `LOGS_USER` to write there.
+- **Upgrading:** create the directory with `install -d -m 700 access-logs` before
+  `docker compose up -d --build`. Without it the web container doesn't start.
+- Behind a proxy the address comes from `X-Real-IP`, see [Deploy over HTTPS](#deploy-over-https).
 
 ## Firmware discovery
 

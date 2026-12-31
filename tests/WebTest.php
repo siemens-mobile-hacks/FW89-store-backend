@@ -38,6 +38,7 @@ final class WebTest extends StoreTestCase
             'XDG_CONFIG_HOME' => $tmp,
             'XDG_DATA_HOME' => $tmp,
             'GOMAXPROCS' => '2',
+            'ACCESS_LOG' => "$tmp/access.log",
         ]);
         $this->servers[] = $server;
         $server->start();
@@ -109,6 +110,32 @@ final class WebTest extends StoreTestCase
         self::assertStringContainsString('Content-Disposition: attachment', $headers);
         self::assertStringContainsString('immutable', $headers);
         self::assertSame('sample', $this->request($web.$file, 200)[0]);
+    }
+
+    public function testAccessLog(): void
+    {
+        $this->publish();
+        $web = $this->serve('web', [
+            'PUBLIC_ROOT' => $this->public,
+            'APP_INDEX' => "$this->public/v1/apps.json",
+            'TRUSTED_PROXIES' => '127.0.0.1',
+        ]);
+        $agent = 'FW89/aea5a04+ (EL71)';
+        $paths = ['/v1/apps?platform=sgold2-240x320&sdk=0.103', '/v1/sgold/channels.json', '/missing'];
+        foreach ($paths as $path) {
+            $this->request($web.$path, $path === '/missing' ? 404 : 200, ["User-Agent: $agent", 'X-Real-IP: 192.0.2.1']);
+        }
+        $file = "$this->root/web-tmp/access.log";
+        for ($i = 0; $i < 200 && substr_count((string) @file_get_contents($file), "\n") < count($paths); ++$i) {
+            usleep(25000);
+        }
+        $entries = array_map(json_decode(...), file($file));
+        self::assertSame($paths, array_map(static fn ($e) => $e->request->uri, $entries));
+        foreach ($entries as $entry) {
+            self::assertSame([$agent], $entry->request->headers->{'User-Agent'});
+            self::assertSame('192.0.2.1', $entry->request->client_ip);
+        }
+        self::assertSame(0600, fileperms($file) & 0777);
     }
 
     public function testPrivateUploads(): void

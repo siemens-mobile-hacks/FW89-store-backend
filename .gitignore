@@ -2,6 +2,7 @@
 /uploads/
 /public/
 /logs/
+/access-logs/
 /.build/
 /vendor/
 /var/

@@ -5,8 +5,17 @@ services:
     build: .
     restart: unless-stopped
     networks: [default, backend]
+    # The owner of ./access-logs on the host.
+    user: "${LOGS_USER:-1000:1000}"
+    environment:
+      ACCESS_LOG_DAYS: ${ACCESS_LOG_DAYS:-365}
     volumes:
       - ./public:/srv/fw89:ro
+      - type: bind
+        source: ./access-logs
+        target: /access-logs
+        bind:
+          create_host_path: false
 
   logs:
     build: .
