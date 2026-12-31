@@ -71,19 +71,33 @@ final class Publisher
     private function buildReleases(Scanner $scanner, string $work): int
     {
         $site = [];
+        $channels = [];
         foreach (['one-offs', ...self::CHANNELS] as $channel) {
             $rows = $scanner->scan($channel);
             array_push($site, ...array_column($rows, 'site'));
             foreach (Platform::MODELS as $platform => $models) {
                 $dir = "$work/v1/$platform";
                 $releases = array_filter($rows, fn ($row) => $row['phone']['build'] === $platform);
+                $releases = array_values($releases);
+                foreach ($models as $model) {
+                    $channels[$platform][$model] ??= [];
+                    if (array_any($releases, fn ($row) => in_array($model, $row['phone']['models'], true))) {
+                        $channels[$platform][$model][] = $channel;
+                        if (isset($releases[0]['plan'])) {
+                            $channels[$platform][$model][] = "$channel-plan";
+                        }
+                    }
+                }
                 if ($channel === 'one-offs') {
                     mkdir($dir);
                     $this->feed("$dir/one-offs.json", ['updates' => array_column($releases, 'phone')]);
                 } else {
-                    $this->channel("$dir/$channel", array_values($releases));
+                    $this->channel("$dir/$channel", $releases);
                 }
             }
+        }
+        foreach ($channels as $platform => $models) {
+            $this->feed("$work/v1/$platform/channels.json", ['channels' => $models]);
         }
         $this->feed("$work/v1/firmware.json", ['releases' => $site]);
         Website::build("$work/site");

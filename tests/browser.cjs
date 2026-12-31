@@ -9,12 +9,13 @@ async function check(page) {
   const targets = ['sgold2-240x320', 'sgold2-132x176'].map(platform => ({ platforms: [platform], screens: [] }));
   const app = {
     name: 'sample', title: 'Sample', description: 'Example listing', icon: 32, version: '1.0',
-    size: 1024, screenshots: [], sha256: '1'.repeat(64), url: '/files/' + '1'.repeat(64) + '.pkg89',
+    size: 1024, screenshots: ['/static/img/install-ask.png', '/static/img/menu.png'], sha256: '1'.repeat(64), url: '/files/' + '1'.repeat(64) + '.pkg89',
   };
-  let offline = false;
+  let offline = false, limit;
   await page.route('**/v1/apps?*', route => {
     if (offline) return route.fulfill({ status: 503 });
     const query = new URL(route.request().url()).searchParams;
+    if (query.has('page')) limit = query.get('limit');
     const target = targets.find(t => t.platforms.includes(query.get('platform')));
     const apps = target && app.name.includes(query.get('q') || '') ? [{ ...app, ...target }] : [];
     return route.fulfill({ json: { schema: 1, apps, targets, total: apps.length } });
@@ -24,9 +25,21 @@ async function check(page) {
   const phone = page.locator('[data-phone]');
   const search = page.locator('[name=q]');
   const download = page.locator('[data-download]');
+  await page.locator('[data-apps] a').waitFor();
+  assert.equal(limit, '25');
   await search.fill('sam');
   await page.locator('[data-apps] a').click();
   await download.waitFor();
+  const first = page.locator('[data-screens] button').first();
+  await first.click();
+  const viewer = page.locator('[data-viewer]');
+  await viewer.waitFor();
+  await page.keyboard.press('ArrowRight');
+  const src = await viewer.locator('img').getAttribute('src');
+  assert.equal(new URL(src).pathname, '/static/img/menu.png');
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'hidden' });
+  assert.ok(await first.evaluate(button => document.activeElement === button));
   assert.match(await page.locator('[data-facts]').innerText(), /EL71.*S75/);
   await phone.selectOption('C65');
   await page.locator('[data-supported]').waitFor();
@@ -49,6 +62,10 @@ async function check(page) {
   assert.equal(await page.evaluate(() => document.documentElement.lang), 'ru');
   await page.locator('nav a[href*="/install"]').click();
   assert.equal(await phone.inputValue(), 'S75');
+  await page.route('**/v1/firmware.json', route => route.fulfill({ json: { releases: [] } }));
+  await page.goto('/firmware?phone=S75&channel=testing');
+  await page.waitForFunction(() => !location.search.includes('channel'));
+  assert.equal(await page.locator('[data-channel]:visible').count(), 0);
   assert.deepEqual(errors, []);
 }
 

@@ -66,7 +66,7 @@
 		}
 	}
 
-	@feed path_regexp ^/v1/(firmware|(sgold|sgold2-240x320|sgold2-132x176)/(one-offs|(stable|testing)/(history|latest)))\.json$
+	@feed path_regexp ^/v1/(firmware|(sgold|sgold2-240x320|sgold2-132x176)/(channels|one-offs|(stable|testing)/(history|latest)))\.json$
 	handle @feed {
 		request_header -If-Modified-Since
 		request_header -If-None-Match

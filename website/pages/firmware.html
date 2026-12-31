@@ -2,9 +2,9 @@
 <div class="controls">
   <label class="field small">{{common.phone}}<select data-phone></select></label>
   <div class="chips" role="group" aria-label="{{firmware.channel}}">
-    <button type="button" class="chip" data-channel="stable">{{firmware.stable}}</button>
-    <button type="button" class="chip" data-channel="testing">{{firmware.testing}}</button>
-    <button type="button" class="chip" data-channel="one-offs">{{firmware.oneoffs}}</button>
+    <button type="button" class="chip" hidden data-channel="stable">{{firmware.stable}}</button>
+    <button type="button" class="chip" hidden data-channel="testing">{{firmware.testing}}</button>
+    <button type="button" class="chip" hidden data-channel="one-offs">{{firmware.oneoffs}}</button>
   </div>
 </div>
 <p class="quiet" data-about="one-offs" hidden>{{firmware.oneoffs_text}}</p>

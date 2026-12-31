@@ -31,6 +31,10 @@ final class PublishTest extends StoreTestCase
         self::assertSame(['e71', 'el71'], $this->feed("$prefix/stable/history")['updates'][1]['models']);
         self::assertSame(basename($one).'.upd89', $this->feed("$prefix/one-offs")['updates'][0]['filename']);
         self::assertCount(1, $this->feed("$prefix/testing/latest")['updates']);
+        $channels = $this->feed("$prefix/channels")['channels'];
+        self::assertContains('stable', $channels['el71']);
+        self::assertNotContains('stable-plan', $channels['el71']);
+        self::assertNotContains('testing-plan', $channels['el71']);
         $site = $this->feed('firmware')['releases'][1];
         self::assertSame(['apps', 'java'], array_column($site['packages'], 'kind'));
         self::assertSame('FW89-0.2.0_E71_EL71_Install.zip', $site['zip']['name']);

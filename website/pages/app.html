@@ -6,10 +6,19 @@
 <p data-supported hidden></p>
 <div data-app hidden>
   <div class="app"><span class="icon large" data-icon></span><div><h1 data-title></h1><p class="quiet" data-version></p></div><a class="go" data-download></a></div>
-  <div class="screens" data-screens></div>
   <div class="columns">
     <div class="main">
       <p class="description-full" data-description></p>
+      <div class="screens" data-screens></div>
+      <dialog class="viewer" data-viewer aria-labelledby="shot-title">
+        <img class="px" alt="">
+        <div class="chips">
+          <button type="button" class="alt" data-prev aria-label="{{app.prev}}">←</button>
+          <span id="shot-title" aria-live="polite"></span>
+          <button type="button" class="alt" data-next aria-label="{{app.next}}">→</button>
+          <button type="button" class="alt" data-close autofocus>{{app.close}}</button>
+        </div>
+      </dialog>
       <h2>{{app.install}}</h2>
       <div class="howto"><div>
         <p data-store>{{app.on_phone}}</p>

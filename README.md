@@ -340,8 +340,9 @@ curl --data-binary @logs.zip -H 'Content-Type: application/zip' https://fw89.sie
 
 ## Firmware discovery
 
-Production endpoints use HTTPS at `fw89.siepatch.dev`. Each firmware feed
-returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
+Production endpoints use HTTPS at `fw89.siepatch.dev`. The channel index maps each
+model to its available feeds under `channels`. Release lists return UTF-8 JSON with
+`schema` set to 1 and an `updates` array. Replace
 `{platform}` with the shared build identifier.
 
 | Platform | Phones |
@@ -352,6 +353,7 @@ returns UTF-8 JSON with `schema` set to 1 and an `updates` array. Replace
 
 | Path | Result |
 | --- | --- |
+| `/v1/{platform}/channels.json` | Available channels by model. A `stable-plan` or `testing-plan` entry enables the matching automatic update action. |
 | `/v1/{platform}/stable/latest.json` | Latest stable release per supported model |
 | `/v1/{platform}/stable/history.json` | All stable releases, newest folder first |
 | `/v1/{platform}/testing/latest.json` | Latest testing release per supported model |
@@ -383,7 +385,7 @@ FrankenPHP runs the Symfony catalog in the web container. It reads the generated
 index for each request. Publishing requires no service restart.
 
 ```sh
-curl 'https://fw89.siepatch.dev/v1/apps?platform=sgold2-240x320&q=chat&page=1&limit=10'
+curl 'https://fw89.siepatch.dev/v1/apps?platform=sgold2-240x320&q=chat&page=1&limit=25'
 ```
 
 All parameters are optional. `sdk` is the phone's SDK version such as `0.90`. The

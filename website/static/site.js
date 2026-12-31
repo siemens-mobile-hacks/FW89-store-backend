@@ -130,11 +130,18 @@
     let channel = ['stable', 'testing', 'one-offs'].find((c) => c === new URLSearchParams(location.search).get('channel')) || 'stable';
     const latest = $('[data-latest]');
     changed = async () => {
-      for (const b of $$('[data-channel]')) b.setAttribute('aria-pressed', b.dataset.channel === channel);
-      $('[data-about=one-offs]').hidden = channel !== 'one-offs';
       let list;
       try {
-        list = mine(await releases(), channel);
+        const all = await releases();
+        const buttons = $$('[data-channel]');
+        for (const b of buttons) b.hidden = !mine(all, b.dataset.channel).length;
+        if (!mine(all, channel).length) {
+          channel = buttons.find(b => !b.hidden)?.dataset.channel || 'stable';
+          address({ channel: channel === 'stable' ? '' : channel });
+        }
+        for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.channel === channel);
+        $('[data-about=one-offs]').hidden = channel !== 'one-offs';
+        list = mine(all, channel);
       } catch (error) {
         console.error(error);
         latest.replaceChildren(el('p', { class: 'failed' }, t('failed')));
@@ -215,7 +222,7 @@
       const q = form.q.value.trim();
       let result;
       try {
-        result = await catalog({ ...here(), q, page: next, limit: 50 });
+        result = await catalog({ ...here(), q, page: next, limit: 25 });
       } catch (error) {
         console.error(error);
         if (own === number) { count.textContent = t('failed'); list.replaceChildren(); more.hidden = true; }
@@ -249,7 +256,36 @@
     await load(1);
   }
 
+  function screenshots() {
+    const viewer = $('[data-viewer]'), image = $('img', viewer);
+    const prev = $('[data-prev]'), next = $('[data-next]');
+    let pictures = [], index = 0;
+    function show(i) {
+      index = (i + pictures.length) % pictures.length;
+      image.src = pictures[index].src;
+      image.alt = pictures[index].alt;
+      $('#shot-title').textContent = (index + 1) + ' / ' + pictures.length;
+      if (!viewer.open) viewer.showModal();
+    }
+    $('[data-close]').onclick = () => viewer.close();
+    prev.onclick = () => show(index - 1);
+    next.onclick = () => show(index + 1);
+    viewer.addEventListener('keydown', event => {
+      if (event.key === 'ArrowLeft') show(index - 1);
+      if (event.key === 'ArrowRight') show(index + 1);
+    });
+    return app => {
+      prev.hidden = next.hidden = app.screenshots.length < 2;
+      pictures = app.screenshots.map((src, i) => el('img', {
+        class: 'px', src, alt: t('screenshot', { title: app.title, n: i + 1 }),
+      }));
+      $('[data-screens]').replaceChildren(...pictures.map((pic, i) =>
+        el('button', { type: 'button', onclick: () => show(i) }, pic)));
+    };
+  }
+
   async function app() {
+    const showScreenshots = screenshots();
     const state = $('[data-state]'), box = $('[data-app]'), supported = $('[data-supported]');
     const loading = state.textContent, originalTitle = document.title;
     let name;
@@ -295,12 +331,7 @@
       button.download = file.name;
       button.textContent = t('download_file', { name: file.name });
       $('[data-description]').textContent = shown.description;
-      $('[data-screens]').replaceChildren(...shown.screenshots.map((url, i) => {
-        const img = el('img', { class: 'px', src: url, alt: t('screenshot', { title: shown.title, n: i + 1 }) });
-        // Small screens at twice their size, so that a pixel stays a pixel.
-        img.addEventListener('load', () => { img.width = img.naturalWidth < 200 ? img.naturalWidth * 2 : img.naturalWidth; });
-        return img;
-      }));
+      showScreenshots(shown);
       $('[data-store]').hidden = !phone.store;
       const facts = [['fact_phones', names], ['fact_package', shown.name]];
       if (shown.sdk_min) facts.push(['fact_sdk', t('sdk_min', { sdk: shown.sdk_min })]);

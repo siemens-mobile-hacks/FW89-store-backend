@@ -78,6 +78,9 @@ placeholder = { en = "Name or description", ru = "Название или опи
 more = { en = "Show more", ru = "Показать ещё" }
 
 [app]
+close = { en = "Close", ru = "Закрыть" }
+prev = { en = "Previous screenshot", ru = "Предыдущий снимок" }
+next = { en = "Next screenshot", ru = "Следующий снимок" }
 all = { en = "All apps", ru = "Все приложения" }
 install = { en = "Install it", ru = "Как установить" }
 on_phone = { en = "<b>On the phone:</b> open App store, find the app under Browse apps and choose Install.", ru = "<b>На телефоне:</b> откройте «Магазин», найдите приложение в списке «Приложения» и выберите «Установить»." }

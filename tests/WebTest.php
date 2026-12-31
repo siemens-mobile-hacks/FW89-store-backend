@@ -91,7 +91,7 @@ final class WebTest extends StoreTestCase
         $this->request("$web/v1/apps.json?page=0", 400);
         $this->request("$web/v1/other.json", 404);
         $this->request("$web/.lock", 404);
-        foreach (['firmware', 'sgold/stable/latest', 'sgold2-132x176/testing/history', 'sgold2-240x320/one-offs'] as $feed) {
+        foreach (['firmware', 'sgold/channels', 'sgold/stable/latest', 'sgold2-132x176/testing/history', 'sgold2-240x320/one-offs'] as $feed) {
             [$data, $headers] = $this->request("$web/v1/$feed.json", 200, ['If-None-Match: *']);
             self::assertStringEqualsFile("$this->public/v1/$feed.json", $data);
             self::assertStringContainsString('Cache-Control: no-store', $headers);

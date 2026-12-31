@@ -53,6 +53,9 @@ final class ReleaseTest extends StoreTestCase
         ];
         file_put_contents("$base.release.json", json_encode($plan));
         $this->publish();
+        $channels = $this->feed('sgold2-240x320/channels')['channels'];
+        self::assertSame(['stable', 'stable-plan'], $channels['el71']);
+        self::assertSame([], $this->feed('sgold2-132x176/channels')['channels']['s75']);
         self::assertSame(array_replace($plan, ['channel' => 'stable']), $this->feed(self::FEED));
         self::assertSame(
             $exports,
